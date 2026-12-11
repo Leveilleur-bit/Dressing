@@ -1,4 +1,5 @@
 // Styliste IA : demande une tenue à Claude à partir du dressing (texte seulement, aucune photo).
+import { layerOf, isOpenLayer } from "./layers.js";
 import { COLORS, CATS, OCCS, SEASONS, ACC_TYPES } from "./catalog.js";
 import { STYLES, STYLE_TAGS, MATERIALS } from "./styles.js";
 import { daysBetween } from "./engine.js";
@@ -97,6 +98,7 @@ function describeItem(it, day, num) {
     (COLORS[it.color] || ["?"])[0].toLowerCase(),
     it.pattern === "motif" ? "à motif" : "uni",
     ["", "léger", "épaisseur moyenne", "chaud"][it.warmth || 2],
+    it.cat === "haut" ? (layerOf(it) === "base" ? "sous-couche" : isOpenLayer(it) ? "couche intermédiaire portée ouverte" : "couche intermédiaire") : null,
     it.material ? label(MATERIALS, it.material).toLowerCase() : null,
     (it.styles || []).length ? "style " + it.styles.map((s) => label(STYLE_TAGS, s).toLowerCase()).join("/") : null,
     "saisons " + (it.seasons || []).map((s) => label(SEASONS, s).toLowerCase()).join("/"),
@@ -134,7 +136,12 @@ export async function askStylist(key, { items, ctx, weather, prefs, looks = [], 
     "- 2e « La plus osée » : plus de caractère (une couleur, une association inattendue, un niveau d'habillé différent), toujours dans les règles d'harmonie ;",
     "- 3e « La redécouverte » : construite autour d'une pièce peu ou pas portée depuis longtemps.",
     "Les trois tenues ne doivent pas partager plus de deux pièces principales.",
-    "Une tenue = un haut et un bas, ou une robe ; des chaussures s'il y en a ; une seule couche extérieure (veste OU manteau) si la météo le demande : manteau quand il fait froid, veste quand c'est doux. Tu peux superposer deux hauts (ex. chemise sous un pull).",
+    "Une tenue = un haut et un bas, ou une robe ; des chaussures s'il y en a ; une seule couche extérieure (veste OU manteau) si la météo le demande : manteau quand il fait froid, veste quand c'est doux. Tu peux superposer deux hauts : une sous-couche sous une couche intermédiaire.",
+    "SUPERPOSITIONS (layering) :",
+    "- Une couche intermédiaire portée ouverte (gilet, cardigan, surchemise, sweat zippé) va TOUJOURS sur une sous-couche (t-shirt, chemise, col roulé fin) : jamais seule.",
+    "- Par temps froid, superpose : sous-couche + couche intermédiaire + veste ou manteau. Un t-shirt marqué printemps-été se porte très bien en hiver sous un pull : c'est même le bon moyen de faire tourner les t-shirts.",
+    "- Jamais deux couches intermédiaires (deux pulls) ni deux sous-couches ensemble ; la sous-couche est plus fine que ce qu'elle a par-dessus.",
+    "- Quand une sous-couche dépasse (col, bas, poignets), elle compte dans les 3 couleurs : choisis-la neutre ou dans la même famille.",
     "Ajoute un à trois accessoires listés (sac, écharpe, bonnet, ceinture, bijou…) quand ils complètent bien la tenue ou que le froid les demande.",
     "Respecte la météo, l'occasion, la saison et évite les pièces portées ces derniers jours.",
     "RÈGLES D'HARMONIE, à respecter strictement :",

@@ -1,4 +1,5 @@
 // Bibliothèque de styles et de créatrices.
+import { layerOf } from "./layers.js";
 // Chaque profil traduit une esthétique en règles simples que le moteur sait noter :
 //   colors   : couleurs fétiches / à éviter (ids de catalog.js)
 //   tags     : styles de pièces fétiches / à éviter (ids de STYLE_TAGS)
@@ -116,6 +117,18 @@ export const STYLES = [
     words: { love: ["maille", "grosse maille", "col roule", "ample", "manteau", "pull"], avoid: ["volant", "clous"] },
     combos: [], maxAccents: 0, motifs: false,
     hint: "scandinave : grosses mailles, superpositions confortables, coupes amples, tons neutres et doux, aucun motif." },
+
+  { id: "layering", kind: "style", name: "Layering",
+    desc: "Superpositions visibles : t-shirt sous la chemise, col qui dépasse du pull, surchemise ouverte, veste par-dessus.",
+    colors: { love: ["blanc", "ecru", "gris", "beige", "marine", "kaki", "camel", "marron", "noir", "denim"], avoid: [] },
+    tags: { love: ["decontracte", "workwear", "classique"], avoid: [] }, materials: ["coton", "maille", "laine", "jean", "velours"],
+    words: { love: ["surchemise", "col roule", "cardigan", "gilet", "sous-pull", "henley", "chemise en jean", "flanelle", "t-shirt blanc", "sweat"], avoid: [] },
+    combos: [
+      { label: "chemise sous un pull", parts: [["chemise", "chemisier"], ["pull"]] },
+      { label: "t-shirt sous une surchemise", parts: [["t-shirt", "tee"], ["surchemise", "chemise en jean", "flanelle"]] },
+      { label: "col roulé sous une veste", parts: [["col roule", "sous-pull"], ["veste", "blazer", "manteau", "caban"]] }
+    ], maxAccents: 1, motifs: true, layers: true,
+    hint: "layering : superposer trois couches visibles (une sous-couche qui dépasse au col, aux poignets ou en bas, une couche intermédiaire, puis une veste ou un manteau), jouer sur les longueurs et les matières (coton, maille, laine, jean, velours), palette resserrée de tons neutres ou terreux." },
 
   // ---------------- créatrices / maisons ----------------
   { id: "sezane", kind: "createur", name: "Sézane",
@@ -271,6 +284,14 @@ export function styleScore(pieces, styleIds, COLORS) {
       s += 1; touch.push(p.name); touchColor = COLORS[[...accents][0]][0].toLowerCase();
     }
     if (!p.motifs && pieces.some((it) => it.pattern === "motif")) s -= 1.5;
+    // layering : le nombre de couches visibles en haut et le mélange des matières
+    if (p.layers) {
+      const upper = pieces.filter((it) => it.cat === "haut" || it.cat === "veste" || it.cat === "manteau");
+      const hasBase = upper.some((it) => layerOf(it) === "base"), hasMid = upper.some((it) => layerOf(it) === "mid");
+      s += upper.length >= 3 && hasBase && hasMid ? 3 : upper.length >= 2 ? 1.5 : -1.5;
+      if (new Set(upper.map((it) => it.material).filter(Boolean)).size >= 2) s += 0.8;
+      if (upper.length >= 3 && hasBase && hasMid) reasons.push("Trois couches superposées, l'esprit layering.");
+    }
     for (const c of p.combos) {
       const used = new Set();
       const ok = c.parts.every((words) => {

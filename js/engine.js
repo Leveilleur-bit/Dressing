@@ -1,6 +1,7 @@
 // Choix de la tenue : on génère des combinaisons et on garde les mieux notées.
 import { COLORS, CATS, ACC_TYPES } from "./catalog.js";
 import { styleScore, STYLES } from "./styles.js";
+import { layerOf, isOpenLayer, summerOnly } from "./layers.js";
 
 export function seasonOf(dateStr) {
   const d = new Date(dateStr + "T12:00:00");
@@ -81,6 +82,10 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
   const allowJacket = home ? cold < 16 : needJacket || cold < 21 || w.wind >= 35;
 
   const by = (c) => items.filter((i) => i.cat === c);
+  // partenaires de superposition, gardés même quand « Que porter avec… » impose le haut
+  const baseLayers = by("haut").filter((t) => layerOf(t) === "base" && (cold < 14 ? !summerOnly(t) : true));
+  const midLayers = by("haut").filter((t) => layerOf(t) === "mid");
+  const layeringStyle = (ctx.styles || []).includes("layering") && !home;
   let tops = by("haut"), bottoms = by("bas"), dresses = by("robe"), jackets = items.filter(isOuter), shoes = by("chaussures");
   if (must) {
     if (must.cat === "haut") { tops = [must]; dresses = []; }
@@ -109,7 +114,7 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     else if (it.cat === "chaussures") {
       if (w.rain || w.snow || cold < 6) s += wm >= 2 ? 1 : -2;
       else if (warm > 24) s += wm <= 2 ? 1 : -2;
-    } else s -= (home ? 0.8 : 1.8) * Math.abs(wm - baseTarget);
+    } else if (it.cat !== "haut") s -= (home ? 0.8 : 1.8) * Math.abs(wm - baseTarget);
 
     // saison
     if (it.seasons && it.seasons.length) s += it.seasons.includes(ctx.season) ? 1 : -4;
@@ -132,7 +137,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     if (!opts.noRotation) {
       const d = daysBetween(it.lastWorn, ctx.day);
       if (d !== null && d < restDays) s -= 4 + (restDays - d);
-      else s += Math.min(d === null ? 21 : d, 21) * 0.12;
+      // une pièce jamais portée ou oubliée depuis longtemps remonte nettement
+      else s += Math.min(d === null ? 35 : d, 45) * 0.1;
     }
     // valise : réutiliser ce qui est déjà dans la valise, éviter de remettre la même chose deux jours de suite
     // (un bas ou une veste se remettent facilement, un haut beaucoup moins)
@@ -153,6 +159,15 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     if (evals) pieces = evals[i].slice();
     else {
       pieces = pick(bases).slice();
+      // superposition : une sous-couche sous un pull ou un gilet, ou un pull sur un t-shirt
+      const top = pieces.find((p) => p.cat === "haut");
+      if (top) {
+        const L = layerOf(top);
+        const pUnder = layeringStyle ? 0.95 : cold < 12 ? 0.75 : cold < 18 ? 0.45 : 0.15;
+        const pOver = layeringStyle ? 0.8 : cold < 12 ? 0.55 : cold < 17 ? 0.3 : 0.05;
+        if (L === "mid" && baseLayers.length && (isOpenLayer(top) || Math.random() < pUnder)) pieces.splice(pieces.indexOf(top) + 1, 0, pick(baseLayers));
+        else if (L === "base" && midLayers.length && Math.random() < pOver) pieces.splice(pieces.indexOf(top), 0, pick(midLayers));
+      }
       if (jackets.length && ((must && isOuter(must)) || (allowJacket && (needJacket || Math.random() < 0.4)))) pieces.unshift(pick(jackets));
       if (shoes.length) pieces.push(pick(shoes));
     }
@@ -160,6 +175,26 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     if (combos.has(key) || (!evals && disliked.has(key))) continue;
     if (evals && disliked.has(key)) { combos.set(key, { key, pieces, score: -99, style: { score: 0, reasons: [] } }); continue; }
     let s = pieces.reduce((a, p) => a + itemScore(p), 0);
+
+    // le haut du corps : chaleur de l'ensemble des couches, et règles de superposition
+    const hauts = pieces.filter((p) => p.cat === "haut");
+    if (hauts.length) {
+      const mids = hauts.filter((p) => layerOf(p) === "mid"), basesL = hauts.filter((p) => layerOf(p) === "base");
+      const top = mids[0] || hauts[0];
+      const under = mids.length && basesL.length ? basesL[0] : null;
+      const eff = (top.warmth || 2) + (under ? ((under.warmth || 2) >= 2 ? 0.8 : 0.5) : 0);
+      s -= (home ? 0.8 : 1.8) * Math.abs(eff - baseTarget);
+      // une sous-couche d'été portée sous un pull n'est plus « hors saison »
+      if (under && cold < 17 && under.seasons && under.seasons.length && !under.seasons.includes(ctx.season)) s += 4;
+      if (hauts.length > 2) s -= 6;
+      if (mids.length > 1) s -= 6;
+      if (basesL.length > 1) s -= 5;
+      if (mids.some(isOpenLayer) && !under) s -= 6; // un gilet, une surchemise ouverts : jamais sans rien dessous
+      if (under && (under.warmth || 2) > (top.warmth || 2)) s -= 1.5;
+      if (mids.length && warm > 22) s -= 3;
+      if (under) s += cold < 12 ? 1.2 : cold < 17 ? 0.4 : -1;
+      if (layeringStyle) s += under ? 1.5 + (pieces.some(isOuter) ? 1 : 0) : -1;
+    }
 
     // couleurs : une couleur vive au plus sur une base neutre
     const accents = new Set(pieces.map((p) => p.color).filter((c) => COLORS[c] && !COLORS[c][2]));
@@ -307,6 +342,9 @@ function explain(c, ctx, info) {
   else if (jacket && (w.rain || w.snow)) out.push(`${jacket.cat === "manteau" ? "Un manteau" : "Une veste"} pour la ${w.snow ? "neige" : "pluie"}.`);
   else if (jacket && info.needJacket) out.push(`Une couche en plus pour ${Math.round(w.morning)}° ressentis le matin.`);
   if (w.wind >= 40) out.push(`Vent fort annoncé (${Math.round(w.wind)} km/h).`);
+  const hs = c.pieces.filter((p) => p.cat === "haut");
+  const mid = hs.find((p) => layerOf(p) === "mid"), under = hs.find((p) => layerOf(p) === "base");
+  if (mid && under) out.push(`Superposition : ${under.name.toLowerCase()} sous ${mid.name.toLowerCase()}${isOpenLayer(mid) ? ", porté ouvert" : ""}${jacket ? ", puis " + jacket.name.toLowerCase() : ""}.`);
 
   const pieces = c.pieces.filter((p) => p.cat !== "chaussures");
   const oldest = pieces.map((p) => ({ p, d: daysBetween(p.lastWorn, ctx.day) }))
@@ -332,7 +370,9 @@ function explain(c, ctx, info) {
 
   const missOcc = c.pieces.filter((p) => !(p.occ || []).includes(ctx.occ));
   if (missOcc.length) out.push(`Pas idéal pour l'occasion : ${missOcc.map((p) => p.name).join(", ")}.`);
-  const offSeason = c.pieces.filter((p) => p.seasons && p.seasons.length && !p.seasons.includes(ctx.season));
+  // une sous-couche portée sous un pull n'est pas « hors saison »
+  const layeredUnder = mid && under && (w.morning ?? 20) < 17 ? under.id : null;
+  const offSeason = c.pieces.filter((p) => p.id !== layeredUnder && p.seasons && p.seasons.length && !p.seasons.includes(ctx.season));
   if (offSeason.length) out.push(`Hors saison, faute de mieux : ${offSeason.map((p) => p.name).join(", ")}.`);
   if ((w.rain || w.snow) && c.pieces.some((p) => p.rain === "fragile")) out.push("Attention, une pièce craint la pluie.");
   return out;
