@@ -12,6 +12,7 @@ Elle tient compte de :
 - **le linge sale** : une pièce « au sale » n'est plus proposée jusqu'à ce qu'elle soit lavée ;
 - **tes goûts** : « J'aime » et « Pas pour moi » apprennent ce qui te plaît ; après un refus, l'appli demande pourquoi (trop de couleurs, pas de saison, une pièce qui déplaît…) et s'en souvient ;
 - **ton envie du jour** : confort, classe ou de la couleur.
+- **les superpositions** : chaque haut est une sous-couche (t-shirt, chemise, col roulé…) ou une couche intermédiaire (pull, sweat, gilet, surchemise…) ; quand il fait frais, l'appli met un t-shirt sous le pull, et un gilet ou une surchemise ne sortent jamais sans rien dessous ; un style **Layering** pousse aux trois couches visibles ;
 - **les accessoires** : écharpe, bonnet et gants quand il fait froid, lunettes et chapeau au soleil, sac, ceinture ou bijou assortis ;
 - **tes styles et créatrices** préférés (jusqu'à 3 par personne), et en option une **styliste IA**.
 - **tes looks favoris** (Réglages → Looks que j'aime) : des captures Instagram, Pinterest ou des photos de magazine, rangées dans le dépôt privé ; la styliste les regarde et en reprend l'esprit avec tes propres vêtements.

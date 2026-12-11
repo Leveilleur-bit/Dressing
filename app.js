@@ -10,8 +10,9 @@ import { STYLES, STYLE_TAGS, MATERIALS } from "./js/styles.js";
 import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot } from "./js/ai.js";
 import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
+import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.14.1";
+const VERSION = "1.15.0";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -136,7 +137,7 @@ function hydratePhotos(root) {
 function layoutFlat(pieces) {
   const W = 100; let H = 110;
   const by = (c) => pieces.filter((p) => p.cat === c);
-  const tops = by("haut"), dress = by("robe")[0], bottom = by("bas")[0], jackets = pieces.filter((p) => p.cat === "manteau").concat(by("veste")), shoes = by("chaussures").slice(0, 2);
+  const tops = by("haut").sort((a, b) => (layerOf(a) === "mid" ? 0 : 1) - (layerOf(b) === "mid" ? 0 : 1)), dress = by("robe")[0], bottom = by("bas")[0], jackets = pieces.filter((p) => p.cat === "manteau").concat(by("veste")), shoes = by("chaussures").slice(0, 2);
   const accs = pieces.filter((p) => p.cat === "accessoire");
   const placed = new Map(); // id -> rect {x, y, w, h}
   const L = { x: 3, w: 46 }, R = { x: 51, w: 46 };
@@ -265,8 +266,9 @@ function seasonPlan(all) {
   const any = (i, list) => !(i.seasons || []).length || list.some((x) => i.seasons.includes(x));
   return {
     cur, next,
-    toStore: all.filter((i) => !i.stored && !i.demo && !any(i, [cur, next, later])),
-    toTakeOut: all.filter((i) => i.stored && any(i, [cur, next]))
+    // un t-shirt ou une chemise se porte aussi en hiver, sous un pull : on ne les range pas
+    toStore: all.filter((i) => !i.stored && !i.demo && !yearRoundBase(i) && !any(i, [cur, next, later])),
+    toTakeOut: all.filter((i) => i.stored && (any(i, [cur, next]) || yearRoundBase(i)))
   };
 }
 const SEASON_NAME = { printemps: "le printemps", ete: "l'été", automne: "l'automne", hiver: "l'hiver" };
@@ -2091,6 +2093,12 @@ function renderItemSheet() {
   $("f-warm").innerHTML = chips(WARM, "warmth", false, "w");
   $("f-season").innerHTML = chips(SEASONS, "seasons", true, "s");
   $("f-rain").innerHTML = chips(RAIN, "rain", false, "r");
+  $("f-layer-group").hidden = draft.cat !== "haut";
+  if (draft.cat === "haut") {
+    const auto = layerOf({ ...draft, layer: null, name: $("f-name").value || draft.name || "" });
+    $("f-layer").innerHTML = [["", "Auto (" + (auto === "base" ? "sous-couche" : "intermédiaire") + ")"], ["base", "Sous-couche"], ["mid", "Couche intermédiaire"]]
+      .map(([v, l]) => '<button type="button" class="chip" data-ly="' + v + '" aria-pressed="' + ((draft.layer || "") === v) + '">' + l + "</button>").join("");
+  }
   $("f-occ").innerHTML = chips(OCCS, "occ", true, "o");
   $("f-repair").innerHTML = [[false, "En bon état"], [true, "À réparer"]].map(([v, l]) => '<button type="button" class="chip" data-rp="' + v + '" aria-pressed="' + (!!draft.repair === v) + '">' + l + "</button>").join("");
   $("f-repair-note-group").hidden = !draft.repair;
@@ -2236,7 +2244,7 @@ async function saveItemForm(e) {
     const oldCut = editing ? editing.cut : null;
     const item = {
       id, name: draft.name, cat: draft.cat, color: draft.color, pattern: draft.pattern, warmth: draft.warmth,
-      cut, seasons: draft.seasons, rain: draft.rain, occ: draft.occ, stored: !!draft.stored, dirty: !!draft.dirty, dirtyAt: draft.dirty ? (editing && editing.dirty && editing.dirtyAt) || Date.now() : null, photo,
+      cut, seasons: draft.seasons, rain: draft.rain, layer: draft.cat === "haut" ? draft.layer || null : null, occ: draft.occ, stored: !!draft.stored, dirty: !!draft.dirty, dirtyAt: draft.dirty ? (editing && editing.dirty && editing.dirtyAt) || Date.now() : null, photo,
       brand: $("f-brand").value.trim() || null, size: $("f-size").value.trim() || null,
       price: parsePrice($("f-price").value), shop: $("f-shop").value.trim() || null,
       wish: !!draft.wish, repair: !!draft.repair, repairNote: draft.repair ? $("f-repair-note").value.trim() || null : null,
@@ -2376,6 +2384,7 @@ function bind() {
   delegate("f-warm", "w", (v) => { draft.warmth = +v; touch("warmth"); refill(); });
   delegate("f-season", "s", (v) => { draft.seasons = draft.seasons.includes(v) ? draft.seasons.filter((x) => x !== v) : draft.seasons.concat(v); touch("seasons"); renderItemSheet(); });
   delegate("f-rain", "r", (v) => { draft.rain = v; touch("rain"); renderItemSheet(); });
+  delegate("f-layer", "ly", (v) => { draft.layer = v || null; renderItemSheet(); });
   delegate("f-style", "st", (v) => { draft.styles = draft.styles.includes(v) ? draft.styles.filter((x) => x !== v) : draft.styles.concat(v); touch("styles"); renderItemSheet(); });
   delegate("f-mat", "mat", (v) => { draft.material = draft.material === v ? null : v; touch("material"); refill(); });
   delegate("f-occ", "o", (v) => { draft.occ = draft.occ.includes(v) ? draft.occ.filter((x) => x !== v) : draft.occ.concat(v); touch("occ"); refill(); });
