@@ -65,6 +65,7 @@
     <section class="outfit" id="outfit-card" aria-live="polite">
       <div class="outfit-head">
         <h2 id="outfit-title">Tenue du jour</h2>
+        <span class="ai-badge" id="ai-badge" hidden></span>
         <span class="stamp" id="worn-stamp" hidden></span>
         <span class="label" id="ctx-label"></span>
       </div>
@@ -214,6 +215,11 @@
       </div>
     </div>
     <p class="note" id="ai-key-status" hidden></p>
+    <details class="ai-log" id="ai-log-box" hidden>
+      <summary>Journal des demandes à la styliste</summary>
+      <p class="hint small">Les 15 dernières demandes faites depuis cet appareil : ce qui a été envoyé, ce qui est revenu, et les erreurs éventuelles.</p>
+      <ol class="ai-log-list" id="ai-log"></ol>
+    </details>
     <button class="link danger-link" type="button" id="btn-ai-del" hidden>Retirer la clé de cet appareil</button>
 
     <div class="outfit-head" style="margin-top:8px"><h2>Détourage des photos</h2></div>

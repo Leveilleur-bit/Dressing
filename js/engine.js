@@ -427,3 +427,44 @@ export function suggestMany(data, ctx, n, opts = {}) {
   }
   return out;
 }
+
+/**
+ * Contrôle d'une tenue proposée par la styliste avec les règles de l'appli.
+ * Renvoie la liste des problèmes (vide si tout va bien).
+ */
+export function checkOutfit(pieces, ctx, data = {}) {
+  const out = [];
+  const main = pieces.filter((p) => p.cat !== "accessoire");
+  const cold = Math.min(ctx.w.morning, ctx.w.afternoon), warm = Math.max(ctx.w.morning, ctx.w.afternoon);
+  const has = (c) => main.some((p) => p.cat === c);
+  if (!has("robe") && !(has("haut") && has("bas"))) out.push("il manque un haut ou un bas");
+  if (!has("chaussures")) out.push("pas de chaussures");
+  if (cold < 12 && !main.some(isOuter) && ctx.occ !== "maison") out.push("pas de veste ni de manteau par " + Math.round(cold) + "°");
+  const hauts = main.filter((p) => p.cat === "haut");
+  const mids = hauts.filter((p) => layerOf(p) === "mid"), bases = hauts.filter((p) => layerOf(p) === "base");
+  const open = mids.find(isOpenLayer);
+  if (open && !bases.length) out.push(open.name + " porté sans rien dessous");
+  if (mids.length > 1) out.push("deux pulls ou gilets l'un sur l'autre");
+  if (bases.length > 1 && !mids.length) out.push("deux sous-couches sans pull");
+  if (main.filter(isOuter).length > 1) out.push("veste et manteau ensemble");
+  const cols = new Set(main.map((p) => p.color));
+  if (cols.size > 3) out.push(cols.size + " couleurs (3 au maximum)");
+  if (cols.has("noir") && cols.has("marron")) out.push("noir avec marron");
+  const motifs = main.filter((p) => p.pattern === "motif");
+  if (motifs.length > 1) out.push("plusieurs motifs");
+  const under = mids.length && bases.length ? bases[0] : null;
+  for (const p of main) {
+    if (p === under && yearRoundBase(p)) continue;
+    if (p.seasons && p.seasons.length && !p.seasons.includes(ctx.season)) out.push(p.name + " hors saison");
+    else if (cold < 10 && p.seasons && p.seasons.length && !p.seasons.some((x) => x === "automne" || x === "hiver") && p.cat !== "accessoire") out.push(p.name + " trop légère pour le froid");
+  }
+  if ((ctx.w.rain || ctx.w.snow) && main.some((p) => p.rain === "fragile")) out.push("une pièce qui craint la pluie");
+  for (const p of pieces) { if (p.dirty) out.push(p.name + " est au sale"); if (p.stored) out.push(p.name + " est rangée"); if (p.repair) out.push(p.name + " est à réparer"); }
+  const clash = data.clash || {};
+  for (let a = 0; a < pieces.length; a++) for (let b = a + 1; b < pieces.length; b++) {
+    const c = clash[clashKey(pieces[a].id, pieces[b].id)];
+    if (c && !c.deleted) out.push(pieces[a].name + " et " + pieces[b].name + " : tu as dit qu'ils n'allaient pas ensemble");
+  }
+  if (warm > 22 && mids.length) out.push("un pull alors qu'il fait " + Math.round(warm) + "°");
+  return out;
+}

@@ -1,18 +1,18 @@
 import { CATS, COLORS, WARM, PATTERNS, RAIN, SEASONS, OCCS, MOODS, MANUAL_TEMPS, GLYPH, ACC_TYPES, demoItems } from "./js/catalog.js";
 import { guess, seasonsFor } from "./js/guess.js";
-import { suggest, suggestMany, seasonOf, missingNote, comboKey, daysBetween, planTrip, clashKey } from "./js/engine.js";
+import { suggest, suggestMany, seasonOf, missingNote, comboKey, daysBetween, planTrip, clashKey, checkOutfit } from "./js/engine.js";
 import { suggestGaps, MILESTONES, countOutfits } from "./js/gaps.js";
 import { Sync, LS, uid, getProfiles, saveProfiles, getActiveId, setActiveId } from "./js/store.js";
 import { Repo, parseRepo } from "./js/github.js";
 import { fetchTwoDays, fetchRange, searchCity, locate } from "./js/weather.js";
 import { initCamera, takePhoto, takePhotos, cameraSupported, resizeFile } from "./js/camera.js";
 import { STYLES, STYLE_TAGS, MATERIALS } from "./js/styles.js";
-import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot } from "./js/ai.js";
+import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot, readAiLog } from "./js/ai.js";
 import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.16.1";
+const VERSION = "1.17.0";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -384,12 +384,13 @@ function openProposals() {
   if (!proposals || !proposals.list.length) return;
   $("props-sheet").innerHTML = '<div class="sheet-head"><div><span class="label">La styliste propose</span><h2>' + proposals.list.length + ' idées pour ' + (proposals.day === dayStr(0) ? "aujourd'hui" : "demain") + '</h2></div><button class="x" type="button" data-pr="close" aria-label="Fermer">✕</button></div>' +
     '<p class="hint">Choisis celle qui te plaît : ton choix lui apprend ton goût.</p>' +
-    proposals.list.map((o, i) => '<article class="prop">' +
+    proposals.list.map((o, i) => { const issues = checkOutfit(o.pieces, context(), data()); return '<article class="prop">' +
       '<div class="prop-head"><span class="tag">' + esc(o.angle) + '</span><strong>' + esc(o.title) + "</strong></div>" +
+      (issues.length ? '<p class="prop-check is-bad">⚠ L\'appli signale : ' + esc(issues.join(" ; ")) + ".</p>" : '<p class="prop-check">✓ Respecte toutes tes règles (couleurs, couches, saison, météo).</p>') +
       flatlay(o.pieces.slice().sort((a, b) => ({ manteau: 0, veste: 0, haut: 1, robe: 1, bas: 2, chaussures: 3 }[a.cat] ?? 4) - ({ manteau: 0, veste: 0, haut: 1, robe: 1, bas: 2, chaussures: 3 }[b.cat] ?? 4)), true) +
       '<p class="prop-pieces">' + esc(o.pieces.map((p) => p.name).join(" · ")) + "</p>" +
       '<ul class="why">' + o.why.map((w) => "<li>" + esc(w) + "</li>").join("") + (o.tip ? "<li>Astuce : " + esc(o.tip) + "</li>" : "") + "</ul>" +
-      '<button class="btn primary block" type="button" data-pr="' + i + '">Je prends celle-ci</button></article>').join("");
+      '<button class="btn primary block" type="button" data-pr="' + i + '">Je prends celle-ci</button></article>'; }).join("");
   hydratePhotos($("props-sheet"));
   $("props-overlay").hidden = false; $("props-sheet").scrollTop = 0;
   $("btn-props").hidden = false;
@@ -601,6 +602,12 @@ function renderControls() {
 function renderOutfit() {
   const lay = $("lay"), why = $("why");
   const c = context();
+  const badge = $("ai-badge");
+  if (current && current.ai) {
+    const issues = checkOutfit(current.pieces, c, data());
+    badge.textContent = "✦ Proposée par la styliste" + (issues.length ? " · ⚠ " + issues[0] : " · ✓ conforme à tes règles");
+    badge.classList.toggle("is-bad", !!issues.length); badge.hidden = false;
+  } else badge.hidden = true;
   $("outfit-title").textContent = current && current.ai ? current.title : (dayOffset === 0 ? "Tenue du jour" : "Tenue de demain") + (current && current.week ? " · prévue" : "");
   $("btn-ai").disabled = aiBusy || !current;
   if (!current) {
@@ -861,7 +868,25 @@ async function askAi() {
 // ---------------- ÉTAT DE LA STYLISTE ----------------
 let aiChanging = false, aiChecking = false;
 const AI_ERR = { auth: "Anthropic ne reconnaît plus cette clé (supprimée ou expirée). Colle une nouvelle clé.", credit: "Le compte Anthropic n'a plus de crédit : recharge-le dans la console Anthropic.", network: "Pas de connexion internet pour vérifier.", rate: "Trop de demandes : réessaie dans une minute.", busy: "Anthropic est surchargé : réessaie plus tard." };
+function renderAiLog() {
+  const log = readAiLog();
+  $("ai-log-box").hidden = !log.length;
+  $("ai-log").innerHTML = log.map((e) => {
+    const when = new Date(e.t).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const bits = [];
+    if (e.pieces) bits.push(e.pieces + " pièces envoyées");
+    if (e.photos) bits.push(e.photos === "1" ? "1 photo" : "planche : " + e.photos);
+    if (e.looks) bits.push(e.looks + " look" + (e.looks > 1 ? "s" : "") + " en image");
+    if (e.inTok) bits.push((e.inTok / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " k jetons envoyés, " + e.outTok + " reçus");
+    if (e.ms) bits.push(Math.round(e.ms / 1000) + " s");
+    if (e.calls > 1) bits.push(e.calls + " appels (relance)");
+    if (e.dropped) bits.push(e.dropped + " numéro" + (e.dropped > 1 ? "s" : "") + " de pièce inconnu" + (e.dropped > 1 ? "s" : "") + " ignoré" + (e.dropped > 1 ? "s" : ""));
+    return '<li class="' + (e.ok ? "ok" : e.ok === false ? "bad" : "") + '"><strong>' + (e.ok ? "✓ " : e.ok === false ? "✕ " : "… ") + esc(e.kind) + "</strong> · " + esc(when) +
+      (e.result ? " · " + esc(e.result) : "") + (e.err ? '<br><span class="err">' + esc(e.err) + "</span>" : "") + '<br><span class="note small">' + esc(bits.join(" · ")) + "</span></li>";
+  }).join("");
+}
 function renderAiState() {
+  renderAiLog();
   const k = aiKey();
   const chk = LS.get("dressing:aikey-check", null);
   const showForm = !k || aiChanging;

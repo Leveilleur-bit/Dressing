@@ -1,4 +1,4 @@
-// Styliste IA : demande une tenue à Claude à partir du dressing (texte seulement, aucune photo).
+// Styliste IA : demande des tenues à Claude à partir du dressing (liste écrite + planche photo numérotée).
 import { layerOf, isOpenLayer } from "./layers.js";
 import { COLORS, CATS, OCCS, SEASONS, ACC_TYPES } from "./catalog.js";
 import { STYLES, STYLE_TAGS, MATERIALS } from "./styles.js";
@@ -8,6 +8,17 @@ export const AI_MODEL = "claude-sonnet-5-5";
 
 export class AiError extends Error {
   constructor(kind, message) { super(message); this.kind = kind; }
+}
+
+// ---------------- journal des demandes (gardé sur cet appareil, pour vérifier que tout marche) ----------------
+let curLog = null;
+export function readAiLog() { try { return JSON.parse(localStorage.getItem("dressing:ai-log") || "[]"); } catch (e) { return []; } }
+function startLog(kind, extra = {}) { curLog = { t: Date.now(), kind, calls: 0, inTok: 0, outTok: 0, ok: null, ...extra }; return curLog; }
+function endLog(ok, extra = {}) {
+  if (!curLog) return;
+  Object.assign(curLog, extra, { ok, ms: Date.now() - curLog.t });
+  try { const l = readAiLog(); l.unshift(curLog); localStorage.setItem("dressing:ai-log", JSON.stringify(l.slice(0, 15))); } catch (e) {}
+  curLog = null;
 }
 
 async function call(key, body) {
@@ -30,7 +41,9 @@ async function call(key, body) {
     const kind = res.status === 401 ? "auth" : res.status === 429 ? "rate" : res.status === 400 && /credit|billing/i.test(msg) ? "credit" : res.status === 529 || res.status >= 500 ? "busy" : "other";
     throw new AiError(kind, msg);
   }
-  return res.json();
+  const j = await res.json();
+  if (curLog) { curLog.calls++; curLog.inTok += (j.usage && j.usage.input_tokens) || 0; curLog.outTok += (j.usage && j.usage.output_tokens) || 0; curLog.model = j.model || curLog.model; }
+  return j;
 }
 
 /**
@@ -121,8 +134,10 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     const fit = (i) => (!(i.seasons || []).length || i.seasons.includes(ctx.season)) && (!(i.occ || []).length || i.occ.includes(ctx.occ));
     clean = clean.filter(fit).concat(clean.filter((i) => !fit(i))).slice(0, 48);
   }
-  let sheet = null;
-  if (loadImage) { try { sheet = await contactSheet(clean, loadImage); } catch (e) { sheet = null; } }
+  startLog("Tenues", { pieces: clean.length, total: items.length });
+  let sheet = null, sheetInfo = { drawn: 0, total: clean.length };
+  if (loadImage) { try { sheet = await contactSheet(clean, loadImage, sheetInfo); } catch (e) { sheet = null; sheetInfo.error = String(e.message || e); } }
+  if (curLog) curLog.photos = sheet ? (sheetInfo.drawn || 0) + " photo" + ((sheetInfo.drawn || 0) > 1 ? "s" : "") + " sur " + sheetInfo.total + " pièces" : "planche impossible" + (sheetInfo.error ? " (" + sheetInfo.error + ")" : "");
   const styleNames = STYLES.filter((s) => (prefs.styles || []).includes(s.id));
   const w = ctx.w;
   const weatherText = weather
@@ -194,10 +209,12 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     angle: { type: "string", enum: ["La sûre", "La plus osée", "La redécouverte"] },
     pieces: { type: "array", items: { type: "integer" }, description: "numéros des pièces choisies (entre crochets dans la liste)" },
     titre: S.str, pourquoi: { ...S.strList, maxItems: 5 }, conseil: S.str } };
-  const out = await structured(key, {
+  let out;
+  try { out = await structured(key, {
     system, content, name: "proposer_tenues", description: "Propose trois tenues composées de pièces du dressing.", maxTokens: 4000,
     schema: { type: "object", required: ["tenues"], properties: { tenues: { type: "array", minItems: 1, maxItems: 3, items: tenueSchema } } }
-  });
+  }); }
+  catch (e) { endLog(false, { err: (e.kind ? e.kind + " : " : "") + e.message, looks: lookImgs.length }); throw e; }
   // les numéros renvoient aux pièces ; on accepte aussi un identifiant ou un nom par sécurité
   const norm = (x) => String(x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   const toIds = (list) => [...new Set((list || []).map((v) => {
@@ -214,7 +231,9 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     why: (Array.isArray(t.pourquoi) ? t.pourquoi : [t.pourquoi]).filter(Boolean).map(String).slice(0, 5),
     tip: t.conseil ? String(t.conseil) : ""
   })).filter((o) => o.ids.length);
-  if (!options.length) throw new AiError("format", "aucune pièce reconnue");
+  const asked = raw.reduce((a, t) => a + ((t.pieces || []).length), 0), kept = options.reduce((a, o) => a + o.ids.length, 0);
+  if (!options.length) { endLog(false, { err: "aucune pièce reconnue", looks: lookImgs.length }); throw new AiError("format", "aucune pièce reconnue"); }
+  endLog(true, { looks: lookImgs.length, result: options.length + " proposition" + (options.length > 1 ? "s" : ""), dropped: asked - kept });
   return { options, ...options[0] };
 }
 
@@ -235,10 +254,10 @@ async function toJpegB64(blob, max = 900) {
 
 async function askVision(key, blob, system, text, { maxTokens = 1200, size = 900, name, schema, description = "" } = {}) {
   const data = await toJpegB64(blob, size);
-  return structured(key, {
-    system, name, schema, description, maxTokens,
-    content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data } }, { type: "text", text }]
-  });
+  const KIND = { decrire_vetement: "Reconnaître un vêtement", lire_etiquette: "Lire une étiquette", decrire_look: "Décrire un look", lire_fiche_produit: "Capture de boutique", lister_vetements: "Plusieurs vêtements" };
+  startLog(KIND[name] || name, { photos: "1" });
+  try { const r = await structured(key, { system, name, schema, description, maxTokens, content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data } }, { type: "text", text }] }); endLog(true); return r; }
+  catch (e) { endLog(false, { err: (e.kind ? e.kind + " : " : "") + e.message }); throw e; }
 }
 
 const ids = (list) => list.map((x) => x.id).join(", ");
@@ -361,7 +380,7 @@ export async function detectMany(key, blob) {
 }
 
 /** Planche contact : toutes les pièces en vignettes numérotées, sur une seule image. */
-async function contactSheet(items, loadImage) {
+async function contactSheet(items, loadImage, info = {}) {
   const n = items.length; if (!n) return null;
   const cols = n <= 12 ? 4 : n <= 30 ? 5 : 6;
   const cell = 230, pad = 8, rows = Math.ceil(n / cols);
@@ -380,7 +399,7 @@ async function contactSheet(items, loadImage) {
         const r = Math.min((cell - 2 * pad) / bmp.width, (cell - 2 * pad - 22) / bmp.height);
         const w = bmp.width * r, h = bmp.height * r;
         ctx.drawImage(bmp, x + (cell - w) / 2, y + pad + (cell - 2 * pad - 22 - h) / 2, w, h);
-        drawn = true;
+        drawn = true; info.drawn = (info.drawn || 0) + 1;
       } catch (e) {}
     }
     if (!drawn) {
@@ -437,7 +456,9 @@ export async function auditWardrobe(key, { items, prefs, looks = [], loadImage, 
     ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: sheet } }, { type: "text", text: "Planche photo des pièces (numérotées). Fie-toi aux photos pour les vraies couleurs.\n\n" + user }]
     : user;
   const ref = { type: "object", required: ["piece", "raison"], properties: { piece: { type: "integer" }, raison: S.str, idee: { type: "string", description: "une idée concrète (tenue, retouche) ou chaîne vide" } } };
-  const out = await structured(key, {
+  startLog("Bilan du dressing", { pieces: list.length, photos: sheet ? "planche" : "sans planche" });
+  let out;
+  try { out = await structured(key, {
     system, content, name: "bilan_dressing", description: "Bilan du dressing.", maxTokens: 4000,
     schema: { type: "object", required: ["resume", "palette", "orphelines", "doublons", "a_ressortir", "a_questionner", "achats"], properties: {
       resume: { type: "string", description: "2 ou 3 phrases : l'identité de ce dressing, ses forces, son principal manque" },
@@ -448,7 +469,9 @@ export async function auditWardrobe(key, { items, prefs, looks = [], loadImage, 
       a_questionner: { type: "array", maxItems: 5, items: ref, description: "pièces jamais ou très peu portées qui ne collent pas au style : à donner, vendre ou retoucher" },
       achats: { type: "array", maxItems: 5, items: { type: "object", required: ["piece", "pourquoi"], properties: { piece: { type: "string", description: "la pièce à acheter, précise (ex. « pantalon droit en laine gris anthracite »)" }, pourquoi: S.str, priorite: { type: "integer", enum: [1, 2, 3], description: "1 = le plus utile" } } }, description: "achats qui créeraient le plus de tenues ou rapprocheraient des looks aimés" }
     } }
-  });
+  }); }
+  catch (e) { endLog(false, { err: (e.kind ? e.kind + " : " : "") + e.message }); throw e; }
+  endLog(true);
   const id = (n) => { const k = parseInt(n, 10); return list[k - 1] ? list[k - 1].id : null; };
   const refs = (arr) => (Array.isArray(arr) ? arr : []).map((r) => ({ id: id(r.piece), why: String(r.raison || ""), idea: String(r.idee || "") })).filter((r) => r.id);
   return {
