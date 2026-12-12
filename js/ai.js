@@ -215,25 +215,53 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     schema: { type: "object", required: ["tenues"], properties: { tenues: { type: "array", minItems: 1, maxItems: 3, items: tenueSchema } } }
   }); }
   catch (e) { endLog(false, { err: (e.kind ? e.kind + " : " : "") + e.message, looks: lookImgs.length }); throw e; }
-  // les numéros renvoient aux pièces ; on accepte aussi un identifiant ou un nom par sécurité
+  // Lecture tolérante : le modèle renvoie parfois les tenues ou les numéros sous forme de texte
+  // ("[3, 5, 8]", "3 - Pull marine", {"numero": 3}…). On accepte toutes ces formes.
   const norm = (x) => String(x).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  const toIds = (list) => [...new Set((list || []).map((v) => {
-    const n = parseInt(v, 10);
-    if (String(n) === String(v).trim() && clean[n - 1]) return clean[n - 1].id;
-    const byId = clean.find((i) => i.id === v); if (byId) return byId.id;
-    const byName = clean.find((i) => norm(i.name) === norm(v)); return byName ? byName.id : null;
-  }).filter(Boolean))];
-  const raw = Array.isArray(out.tenues) ? out.tenues : out.pieces ? [out] : [];
-  const options = raw.map((t, i) => ({
-    ids: toIds(t.pieces),
-    angle: String(t.angle || ["La sûre", "La plus osée", "La redécouverte"][i] || ""),
-    title: String(t.titre || "La proposition de la styliste"),
-    why: (Array.isArray(t.pourquoi) ? t.pourquoi : [t.pourquoi]).filter(Boolean).map(String).slice(0, 5),
-    tip: t.conseil ? String(t.conseil) : ""
-  })).filter((o) => o.ids.length);
-  const asked = raw.reduce((a, t) => a + ((t.pieces || []).length), 0), kept = options.reduce((a, o) => a + o.ids.length, 0);
-  if (!options.length) { endLog(false, { err: "aucune pièce reconnue", looks: lookImgs.length }); throw new AiError("format", "aucune pièce reconnue"); }
-  endLog(true, { looks: lookImgs.length, result: options.length + " proposition" + (options.length > 1 ? "s" : ""), dropped: asked - kept });
+  const parseMaybe = (v) => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch (e) { return v; } };
+  const oneId = (v) => {
+    if (v && typeof v === "object") v = v.numero ?? v.num ?? v.n ?? v.piece ?? v.id ?? v.nom ?? v.name ?? "";
+    if (typeof v === "number") return clean[v - 1] ? clean[v - 1].id : null;
+    const t = String(v).trim();
+    const m = t.match(/^\[?\s*(\d+)\s*\]?/); // "3", "[3]", "3 - Pull", "[3] Pull"
+    if (m && clean[+m[1] - 1]) return clean[+m[1] - 1].id;
+    const byId = clean.find((i) => i.id === t); if (byId) return byId.id;
+    const n = norm(t.replace(/^\[?\d+\]?\s*[-:.)]?\s*/, ""));
+    const byName = clean.find((i) => norm(i.name) === n) || (n.length > 3 ? clean.find((i) => norm(i.name).includes(n) || n.includes(norm(i.name))) : null);
+    return byName ? byName.id : null;
+  };
+  const toList = (v) => { v = parseMaybe(v); if (Array.isArray(v)) return v; if (typeof v === "string") return v.match(/\d+/g) ? v.split(/[,;+\n]/) : [v]; return v != null ? [v] : []; };
+  const toIds = (list) => [...new Set(toList(list).map(oneId).filter(Boolean))];
+  const readOptions = (o) => {
+    let t = parseMaybe(o && (o.tenues ?? o.tenue ?? o.propositions ?? o.outfits));
+    if (t && !Array.isArray(t) && typeof t === "object") t = [t];
+    const raw = Array.isArray(t) ? t.map(parseMaybe).filter((x) => x && typeof x === "object") : o && o.pieces ? [o] : [];
+    const options = raw.map((t, i) => ({
+      ids: toIds(t.pieces ?? t.pièces ?? t.numeros ?? t.ids),
+      angle: String(t.angle || ["La sûre", "La plus osée", "La redécouverte"][i] || ""),
+      title: String(t.titre || t.title || "La proposition de la styliste"),
+      why: toList(t.pourquoi ?? t.raisons).filter(Boolean).map(String).slice(0, 5),
+      tip: t.conseil ? String(t.conseil) : ""
+    })).filter((x) => x.ids.length);
+    return { raw, options };
+  };
+  let { raw, options } = readOptions(out);
+  if (!options.length) {
+    // une seconde chance, en rappelant précisément la forme attendue
+    if (curLog) curLog.firstReply = JSON.stringify(out).slice(0, 400);
+    try {
+      const again = await structured(key, {
+        system, name: "proposer_tenues", description: "Propose trois tenues composées de pièces du dressing.", maxTokens: 4000,
+        content: (Array.isArray(content) ? content : [{ type: "text", text: content }]).concat([{ type: "text", text: "IMPORTANT : dans l'outil proposer_tenues, « tenues » est une liste, et « pieces » est une liste de NOMBRES entiers entre 1 et " + clean.length + " (les numéros entre crochets), par exemple [3, 12, 7, 21]." }]),
+        schema: { type: "object", required: ["tenues"], properties: { tenues: { type: "array", minItems: 1, maxItems: 3, items: tenueSchema } } }
+      });
+      ({ raw, options } = readOptions(again));
+      if (!options.length && curLog) curLog.reply = JSON.stringify(again).slice(0, 400);
+    } catch (e) { if (curLog) curLog.reply = "relance impossible : " + e.message; }
+  }
+  const asked = raw.reduce((a, t) => a + toList(t.pieces).length, 0), kept = options.reduce((a, o) => a + o.ids.length, 0);
+  if (!options.length) { endLog(false, { err: "aucune pièce reconnue dans la réponse", looks: lookImgs.length, reply: (curLog && curLog.reply) || JSON.stringify(out).slice(0, 400) }); throw new AiError("format", "aucune pièce reconnue"); }
+  endLog(true, { looks: lookImgs.length, result: options.length + " proposition" + (options.length > 1 ? "s" : ""), dropped: Math.max(0, asked - kept) });
   return { options, ...options[0] };
 }
 
