@@ -253,7 +253,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
 
     // goûts appris
     const st = home ? { score: 0, reasons: [] } : styleScore(pieces, ctx.styles || [], COLORS);
-    s += st.score;
+    // la place du style : une touche, équilibré, ou très marqué
+    s += st.score * ({ leger: 0.6, equilibre: 1.3, fort: 2.6 }[ctx.styleForce] || 1.3);
 
     if (liked.has(key)) s += 3;
     for (let a = 0; a < pieces.length; a++) for (let b = a + 1; b < pieces.length; b++) {

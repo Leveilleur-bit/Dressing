@@ -167,7 +167,9 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     "- S'il pleut, la couche extérieure doit protéger (manteau, trench, imperméable, parka), pas un gilet en maille.",
     "- Si le dressing ne permet pas de respecter ces règles, choisis le meilleur compromis et dis-le franchement dans une raison.",
     "L'occasion « maison / travaux » désigne une tenue pour rester chez soi ou bricoler : confort avant tout, pièces de maison (pilou, vieux jean, sweat) bienvenues, pas besoin de manteau ni de style.",
-    "Inspire-toi fortement des styles et créatrices aimés : explique en quoi la tenue leur ressemble, concrètement.",
+    ({ leger: "Les styles et créatrices aimés donnent une touche : au moins une pièce ou un détail qui les évoque, explique lequel.",
+       fort: "PRIORITÉ AU STYLE : chacune des trois tenues doit clairement ressembler aux styles et créatrices aimés (couleurs, matières, coupes, associations signature) ; c'est ton premier critère après la météo et les règles d'harmonie. Explique concrètement en quoi chaque tenue leur ressemble, pièce par pièce.",
+       equilibre: "Inspire-toi fortement des styles et créatrices aimés : explique en quoi chaque tenue leur ressemble, concrètement." })[ctx.styleForce] || "Inspire-toi fortement des styles et créatrices aimés : explique en quoi la tenue leur ressemble, concrètement.",
     "Les tenues réellement portées, composées à la main et aimées montrent le goût réel de la personne : reprends leurs associations de couleurs, de formes et de niveau d'habillé, sans les copier telles quelles. Tiens compte des raisons de refus.",
     "Donne ta réponse avec l'outil proposer_tenues : pour chaque tenue, l'angle, les numéros des pièces, un titre de 4 à 6 mots, 2 à 4 raisons courtes et une astuce de portage (ou chaîne vide)."
   ].join("\n");
