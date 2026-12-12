@@ -6,7 +6,7 @@ import { norm } from "./guess.js";
 const MID = /(^|[^a-z])(pull|sweat|gilet|cardigan|hoodie|capuche|polaire|surchemise|sur-chemise|overshirt|shacket|tricot|camionneur|jacquard)/;
 const BASE = /(^|[^a-z])(t-shirt|tshirt|tee|debardeur|chemise|blouse|top|polo|body|sous-pull|col roule|henley|mariniere|caraco|chemisier|tunique)/;
 const OPEN = /(^|[^a-z])(gilet|cardigan|surchemise|sur-chemise|overshirt|shacket|zip|zippe)/;
-const SUMMER = /(^|[^a-z])(debardeur|chemisette|crop|lin|brassiere|bustier|dos nu)/;
+const SUMMER = /(^|[^a-z])(debardeur|chemisette|crop|lin|brassiere|bustier|dos nu|polo|manches courtes|bretelles)/;
 
 /** "base", "mid", ou null pour ce qui n'est pas un haut. Le choix fait dans la fiche l'emporte. */
 export function layerOf(it) {

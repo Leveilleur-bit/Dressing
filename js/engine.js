@@ -1,15 +1,16 @@
 // Choix de la tenue : on génère des combinaisons et on garde les mieux notées.
 import { COLORS, CATS, ACC_TYPES } from "./catalog.js";
 import { styleScore, STYLES } from "./styles.js";
-import { layerOf, isOpenLayer, summerOnly } from "./layers.js";
+import { layerOf, isOpenLayer, summerOnly, yearRoundBase } from "./layers.js";
 
 export function seasonOf(dateStr) {
   const d = new Date(dateStr + "T12:00:00");
   const m = d.getMonth() + 1, day = d.getDate();
   const md = m * 100 + day;
-  if (md >= 321 && md < 621) return "printemps";
-  if (md >= 621 && md < 923) return "ete";
-  if (md >= 923 && md < 1221) return "automne";
+  // saisons « météo » : l'hiver commence le 1er décembre, pas le 21 (on s'habille déjà pour l'hiver)
+  if (md >= 301 && md < 601) return "printemps";
+  if (md >= 601 && md < 901) return "ete";
+  if (md >= 901 && md < 1201) return "automne";
   return "hiver";
 }
 
@@ -32,6 +33,7 @@ const knitWords = /cardigan|gilet|pull|maille|tricot/i;
 export const isKnit = (p) => p.material === "maille" || knitWords.test(p.name || "");
 const isOpenKnit = (p) => /cardigan|gilet/i.test(p.name || "");
 
+export const clashKey = (a, b) => (a < b ? a + "|" + b : b + "|" + a);
 export const isOuter = (p) => p.cat === "veste" || p.cat === "manteau";
 export const comboKey = (pieces) => pieces.map((p) => p.id).sort().join("|");
 
@@ -60,6 +62,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
   }
 
   // apprentissage par paires : une paire présente dans des tenues aimées / refusées
+  // les pièces que tu as dit ne pas aller ensemble
+  const clash = new Set(Object.keys(data.clash || {}).filter((k) => data.clash[k] && !data.clash[k].deleted));
   const pairScore = new Map();
   for (const k of Object.keys(fb)) {
     if (!fb[k].v) continue;
@@ -117,7 +121,15 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     } else if (it.cat !== "haut") s -= (home ? 0.8 : 1.8) * Math.abs(wm - baseTarget);
 
     // saison
-    if (it.seasons && it.seasons.length) s += it.seasons.includes(ctx.season) ? 1 : -4;
+    const off = it.seasons && it.seasons.length && !it.seasons.includes(ctx.season);
+    if (it.seasons && it.seasons.length) s += off ? -5 : 1;
+    // et selon le vrai temps : une pièce de printemps-été quand il fait froid, une pièce d'hiver quand il fait chaud
+    if (it.seasons && it.seasons.length && it.cat !== "accessoire") {
+      const warmOnly = !it.seasons.some((x) => x === "automne" || x === "hiver");
+      const coldOnly = !it.seasons.some((x) => x === "printemps" || x === "ete");
+      if (warmOnly && cold < 10 && !yearRoundBase(it)) s -= 3;
+      if (coldOnly && warm > 22) s -= 3;
+    }
 
     // occasion
     s += (it.occ || []).includes(ctx.occ) ? (home ? 3 : 2) : home ? -5 : -3.5;
@@ -138,7 +150,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
       const d = daysBetween(it.lastWorn, ctx.day);
       if (d !== null && d < restDays) s -= 4 + (restDays - d);
       // une pièce jamais portée ou oubliée depuis longtemps remonte nettement
-      else s += Math.min(d === null ? 35 : d, 45) * 0.1;
+      // (sauf hors saison : une pièce d'été oubliée en hiver ne doit pas remonter, sauf en sous-couche)
+      else s += Math.min(d === null ? 35 : d, 45) * 0.1 * (off && !yearRoundBase(it) ? 0.2 : 1);
     }
     // valise : réutiliser ce qui est déjà dans la valise, éviter de remettre la même chose deux jours de suite
     // (un bas ou une veste se remettent facilement, un haut beaucoup moins)
@@ -175,6 +188,7 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     if (combos.has(key) || (!evals && disliked.has(key))) continue;
     if (evals && disliked.has(key)) { combos.set(key, { key, pieces, score: -99, style: { score: 0, reasons: [] } }); continue; }
     let s = pieces.reduce((a, p) => a + itemScore(p), 0);
+    if (clash.size) for (let a = 0; a < pieces.length; a++) for (let b = a + 1; b < pieces.length; b++) if (clash.has(clashKey(pieces[a].id, pieces[b].id))) s -= 12;
 
     // le haut du corps : chaleur de l'ensemble des couches, et règles de superposition
     const hauts = pieces.filter((p) => p.cat === "haut");
@@ -185,7 +199,9 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
       const eff = (top.warmth || 2) + (under ? ((under.warmth || 2) >= 2 ? 0.8 : 0.5) : 0);
       s -= (home ? 0.8 : 1.8) * Math.abs(eff - baseTarget);
       // une sous-couche d'été portée sous un pull n'est plus « hors saison »
-      if (under && cold < 17 && under.seasons && under.seasons.length && !under.seasons.includes(ctx.season)) s += 4;
+      // un t-shirt d'été sous un pull n'est plus « hors saison »… mais pas une chemise en lin ou un polo
+      if (under && cold < 17 && yearRoundBase(under) && under.seasons && under.seasons.length && !under.seasons.includes(ctx.season)) s += 5;
+      if (under && cold < 14 && summerOnly(under)) s -= 4;
       if (hauts.length > 2) s -= 6;
       if (mids.length > 1) s -= 6;
       if (basesL.length > 1) s -= 5;
@@ -253,7 +269,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
   // on varie seulement entre des tenues presque aussi bonnes que la meilleure
   const pool = cands.slice(0, 3).filter((c) => c.score >= cands[0].score - 3);
   const chosen = pool[Math.floor(Math.random() * pool.length)];
-  const acc = home ? { pieces: [], reasons: [] } : pickAccessories(accessories, chosen.pieces, ctx, w, opts);
+  const accOk = accessories.filter((a) => !chosen.pieces.some((p) => clash.has(clashKey(a.id, p.id))));
+  const acc = home ? { pieces: [], reasons: [] } : pickAccessories(accOk, chosen.pieces, ctx, w, opts);
   if (must && must.cat === "accessoire" && !acc.pieces.some((a) => a.id === must.id)) acc.pieces.push(must);
   const reasons = explain(chosen, ctx, { needJacket, layered, liked, pairScore });
   const popAcc = acc.pieces.some((a) => COLORS[a.color] && !COLORS[a.color][2]);

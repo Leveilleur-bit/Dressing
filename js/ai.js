@@ -113,7 +113,7 @@ function describeItem(it, day, num) {
 /**
  * Demande une tenue. Renvoie {ids, title, why:[], tip}.
  */
-export async function askStylist(key, { items, ctx, weather, prefs, looks = [], loadLook, choices = [], liked = [], disliked = [], lessons = [], noPieces = [], worn = [], composed = [], current, loadImage }) {
+export async function askStylist(key, { items, ctx, weather, prefs, clashes = [], looks = [], loadLook, choices = [], liked = [], disliked = [], lessons = [], noPieces = [], worn = [], composed = [], current, loadImage }) {
   const homeOnly = (i) => (i.occ || []).length > 0 && i.occ.every((o) => o === "maison");
   let clean = items.filter((i) => !i.dirty && (ctx.occ === "maison" || !homeOnly(i)));
   // au-delà de 48 pièces, on garde celles de la saison et de l'occasion pour que la planche reste lisible
@@ -168,6 +168,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, looks = [], 
     composed.length ? "Tenues composées à la main par la personne :\n" + composed.map((l) => "- " + l).join("\n") : "",
     liked.length ? "Tenues aimées :\n" + liked.slice(0, 12).map((l) => "- " + l).join("\n") : "",
     disliked.length ? "Tenues refusées, avec la raison quand elle est connue (à ne pas reproposer) :\n" + disliked.slice(0, 12).map((l) => "- " + l).join("\n") : "",
+    clashes.length ? "Associations à NE JAMAIS proposer (la personne les trouve mal assorties) :\n" + clashes.map((l) => "- " + l).join("\n") : "",
     choices.length ? "Ses choix parmi tes propositions précédentes (ce qu'elle préfère vraiment) :\n" + choices.map((l) => "- " + l).join("\n") : "",
     lessons.length ? "Raisons de refus qui reviennent, à corriger en priorité : " + lessons.join(", ") + "." : "",
     noPieces.length ? "Pièces que la personne n'aime pas porter (à éviter sauf si indispensable) : " + noPieces.join(", ") + "." : "",

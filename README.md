@@ -5,11 +5,12 @@ Une appli de téléphone qui propose une tenue chaque matin à partir de ton dre
 Elle tient compte de :
 
 - **la météo**, récupérée automatiquement (température ressentie le matin et l'après-midi, pluie, vent, neige) ;
-- **la saison** de chaque pièce ;
+- **la saison** de chaque pièce, en saisons météo (l'hiver commence le 1er décembre) et selon la température réelle : pas de pièce d'été quand il fait froid ;
 - **l'occasion** (quotidien, travail, soirée, sport, maison / travaux), choisie toute seule d'après l'agenda ; une pièce marquée uniquement « Maison / travaux » n'est jamais proposée pour sortir ;
 - **les couleurs** (une seule couleur vive sur une base neutre) et **les motifs** (un seul à la fois) ;
 - **la rotation** : ce que tu as porté récemment passe après le reste ;
 - **le linge sale** : une pièce « au sale » n'est plus proposée jusqu'à ce qu'elle soit lavée ;
+- **les pièces qui ne vont pas ensemble** : après « Pas pour moi » (« Des pièces ne vont pas ensemble ») ou en touchant une pièce de la tenue (« Ne va pas avec… »), l'appli et la styliste ne les proposent plus ensemble ; la liste se retrouve dans la fiche de chaque pièce ;
 - **tes goûts** : « J'aime » et « Pas pour moi » apprennent ce qui te plaît ; après un refus, l'appli demande pourquoi (trop de couleurs, pas de saison, une pièce qui déplaît…) et s'en souvient ;
 - **ton envie du jour** : confort, classe ou de la couleur.
 - **les superpositions** : chaque haut est une sous-couche (t-shirt, chemise, col roulé…) ou une couche intermédiaire (pull, sweat, gilet, surchemise…) ; quand il fait frais, l'appli met un t-shirt sous le pull, et un gilet ou une surchemise ne sortent jamais sans rien dessous ; un style **Layering** pousse aux trois couches visibles ;
