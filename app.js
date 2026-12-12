@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.17.0";
+const VERSION = "1.17.1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -882,7 +882,7 @@ function renderAiLog() {
     if (e.calls > 1) bits.push(e.calls + " appels (relance)");
     if (e.dropped) bits.push(e.dropped + " numéro" + (e.dropped > 1 ? "s" : "") + " de pièce inconnu" + (e.dropped > 1 ? "s" : "") + " ignoré" + (e.dropped > 1 ? "s" : ""));
     return '<li class="' + (e.ok ? "ok" : e.ok === false ? "bad" : "") + '"><strong>' + (e.ok ? "✓ " : e.ok === false ? "✕ " : "… ") + esc(e.kind) + "</strong> · " + esc(when) +
-      (e.result ? " · " + esc(e.result) : "") + (e.err ? '<br><span class="err">' + esc(e.err) + "</span>" : "") + '<br><span class="note small">' + esc(bits.join(" · ")) + "</span></li>";
+      (e.result ? " · " + esc(e.result) : "") + (e.err ? '<br><span class="err">' + esc(e.err) + "</span>" : "") + (e.reply ? '<br><code class="ai-reply">' + esc(e.reply) + "</code>" : "") + '<br><span class="note small">' + esc(bits.join(" · ")) + "</span></li>";
   }).join("");
 }
 function renderAiState() {
@@ -2356,7 +2356,7 @@ function deleteItem() {
 
 // ---------------- onglets ----------------
 function showTab(which) {
-  if (which === "settings") setTimeout(() => checkAiKey(false), 300);
+  if (which === "settings") { renderAiLog(); setTimeout(() => checkAiKey(false), 300); }
   for (const t of ["today", "wardrobe", "agenda", "settings"]) {
     $("view-" + t).hidden = t !== which;
     $("tab-" + t).setAttribute("aria-selected", t === which);
