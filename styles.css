@@ -488,3 +488,13 @@ button.fl-item:focus-visible { outline: 2px solid var(--accent, #2b3fd1); outlin
 .ai-log-list li.bad { border-color: #d14b3f; }
 .ai-log-list .err { color: #c2453a; }
 .ai-reply { display: block; margin-top: 4px; font-size: .72rem; word-break: break-all; color: var(--muted); }
+
+/* étiquettes de style */
+#tag-sheet { display: grid; gap: 12px; }
+.tag-list { display: grid; gap: 8px; }
+.tag-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 24px; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tag-row[aria-pressed="false"] { opacity: .5; }
+.tag-row .thumb { width: 48px; height: 48px; }
+.tag-row .thumb .tag { display: none; }
+.tag-body { display: grid; gap: 2px; font-size: .88rem; min-width: 0; }
+.tag-check { font-weight: 700; color: var(--accent); text-align: center; }

@@ -532,3 +532,48 @@ export async function readShopScreenshot(key, blob) {
   out.shop = typeof r.boutique === "string" && r.boutique.trim() ? r.boutique.trim().slice(0, 40) : null;
   return out;
 }
+
+/**
+ * Étiquettes de style (et matière) pour tout le dressing, à partir de la planche photo.
+ * Par lots de 40 pièces. Renvoie [{id, styles:[], material}].
+ */
+export async function tagWardrobe(key, items, loadImage, onProgress) {
+  const out = [];
+  for (let start = 0; start < items.length; start += 40) {
+    const batch = items.slice(start, start + 40);
+    if (onProgress) onProgress(start, items.length);
+    startLog("Styles des pièces", { pieces: batch.length });
+    let sheet = null; const info = { drawn: 0, total: batch.length };
+    try { sheet = await contactSheet(batch, loadImage, info); } catch (e) { sheet = null; }
+    if (curLog) curLog.photos = sheet ? info.drawn + " photo" + (info.drawn > 1 ? "s" : "") + " sur " + info.total + " pièces" : "sans planche";
+    const tags = STYLE_TAGS.map((t) => t.id + " (" + t.label + ")").join(", ");
+    const text = [
+      "Voici des pièces d'un dressing, numérotées comme sur la planche photo.",
+      "Pour CHAQUE pièce, donne 1 ou 2 étiquettes de style parmi : " + tags + ", et sa matière principale si elle se voit (sinon chaîne vide).",
+      "Choisis d'après l'allure réelle de la pièce sur la photo (coupe, matière, détails), pas seulement d'après son nom. Une pièce basique et polyvalente est « decontracte » ou « classique ».",
+      "",
+      batch.map((it, i) => "[" + (i + 1) + "] " + it.name + " (" + label(CATS, it.cat) + ", " + (COLORS[it.color] || [it.color])[0] + ")").join("\n")
+    ].join("\n");
+    const content = sheet ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: sheet } }, { type: "text", text }] : text;
+    let r;
+    try {
+      r = await structured(key, {
+        system: "Tu es une styliste qui range un dressing. Tu réponds avec l'outil etiqueter_pieces.", content, name: "etiqueter_pieces", description: "Étiquettes de style des pièces.", maxTokens: 4000,
+        schema: { type: "object", required: ["pieces"], properties: { pieces: { type: "array", items: { type: "object", required: ["numero", "styles"], properties: {
+          numero: { type: "integer" }, styles: { type: "array", items: { type: "string", enum: STYLE_TAGS.map((t) => t.id) }, minItems: 1, maxItems: 2 },
+          matiere: enumOrNull(MATERIALS.map((x) => x.id)) } } } } }
+      });
+    } catch (e) { endLog(false, { err: (e.kind ? e.kind + " : " : "") + e.message }); throw e; }
+    let list = r.pieces; if (typeof list === "string") { try { list = JSON.parse(list); } catch (e) { list = []; } }
+    let n = 0;
+    for (const p of Array.isArray(list) ? list : []) {
+      const it = batch[parseInt(p.numero, 10) - 1]; if (!it) continue;
+      let st = p.styles; if (typeof st === "string") st = st.split(/[,\s]+/);
+      st = (Array.isArray(st) ? st : []).filter((x) => STYLE_TAGS.some((t) => t.id === x)).slice(0, 2);
+      if (!st.length) continue;
+      out.push({ id: it.id, styles: st, material: MATERIALS.some((m) => m.id === p.matiere) ? p.matiere : null }); n++;
+    }
+    endLog(true, { result: n + " pièce" + (n > 1 ? "s" : "") + " étiquetée" + (n > 1 ? "s" : "") });
+  }
+  return out;
+}
