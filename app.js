@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.17.1";
+const VERSION = "1.18.0";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -542,7 +542,7 @@ function context() {
     const def = MANUAL_TEMPS.find((t) => t.id === (settings.manual.temp || defaultManual())) || MANUAL_TEMPS[1];
     w = { morning: def.m, afternoon: def.a, rain: !!settings.manual.rain, wind: 0, snow: false };
   }
-  return { day, season: seasonOf(day), occ, mood, important: !!(agenda && agenda.important), agenda, restDays: settings.restDays, w, live: !!wx, styles: prefs().styles || [] };
+  return { day, season: seasonOf(day), occ, mood, important: !!(agenda && agenda.important), agenda, restDays: settings.restDays, w, live: !!wx, styles: prefs().styles || [], styleForce: prefs().styleForce || "equilibre" };
 }
 function defaultManual() {
   const m = new Date().getMonth();
@@ -1099,7 +1099,7 @@ async function computeWeek() {
     days.push({ day, season: seasonOf(day), occ, w, important: !!(a && a.important), label: fmtDay(day, { weekday: "long", day: "numeric" }) });
   }
   const items = liveItems().map((i) => ({ ...i, dirty: false }));
-  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", styles: prefs().styles || [] });
+  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", styles: prefs().styles || [], styleForce: prefs().styleForce || "equilibre" });
   return {
     start,
     outfits: res.outfits.map((o, i) => ({ day: o.day, label: days[i].label, occ: days[i].occ, ids: o.pieces.map((p) => p.id) })),
@@ -1227,7 +1227,7 @@ async function computePlan(trip) {
   const mid = days[Math.floor((days.length - 1) / 2)];
   for (const x of trip.extra) days.push({ ...mid, occ: x, label: "En plus" });
   const items = liveItems().map((i) => ({ ...i, dirty: false }));
-  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", important: false, styles: prefs().styles || [] });
+  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", important: false, styles: prefs().styles || [], styleForce: prefs().styleForce || "equilibre" });
   return {
     outfits: res.outfits.map((o, i) => ({ day: o.day, label: days[i].label, occ: days[i].occ, ids: o.pieces.map((p) => p.id) })),
     packed: res.packed.map((p) => p.id),
@@ -1914,6 +1914,8 @@ function renderSettings() {
   $("style-desc").innerHTML = STYLES.filter((x) => chosen.includes(x.id)).map((x) => "<li><strong>" + esc(x.name) + "</strong> : " + esc(x.desc) + "</li>").join("");
   if (document.activeElement !== $("style-note")) $("style-note").value = prefs().note || "";
   renderCutChips(); renderRecut();
+  const force = prefs().styleForce || "equilibre";
+  $("style-force").innerHTML = [["leger", "Une touche"], ["equilibre", "Équilibré"], ["fort", "Très marqué"]].map(([k, l]) => '<button type="button" class="chip" data-sf="' + k + '" aria-pressed="' + (force === k) + '"' + ((prefs().styles || []).length ? "" : " disabled") + ">" + l + "</button>").join("");
   if (!($("looks").contains(document.activeElement) && document.activeElement.tagName === "INPUT")) renderLooks();
   const k = aiKey();
   renderAiState();
@@ -2655,6 +2657,7 @@ function bind() {
   delegate("designer-chips", "style", toggleStyle);
   on("style-note", "change", (e) => setPrefs({ note: e.target.value.trim() }));
   checkCutCrash();
+  delegate("style-force", "sf", (k) => { setPrefs({ styleForce: k }); toast(k === "fort" ? "Ton style passe avant tout le reste (sauf la météo et tes règles)." : k === "leger" ? "Ton style donnera juste une touche." : "Équilibre entre ton style, la rotation et la variété."); });
   delegate("cut-chips", "cut", (k) => { try { localStorage.setItem("dressing:cut", k); } catch (e) {} renderCutChips(); });
   on("btn-recut", "click", recutAll);
   on("btn-look-add", "click", () => $("look-file").click());
