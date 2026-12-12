@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.16.0";
+const VERSION = "1.16.1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -670,6 +670,22 @@ function renderWorn(worn, c) {
   box.hidden = false;
 }
 
+/**
+ * Les pièces déjà proposées : les autres idées de ce matin, et les tenues proposées les 4 jours d'avant
+ * (même si tu ne les as pas validées). Plus une pièce revient, moins elle est reproposée.
+ */
+function recentlyShown(c) {
+  const m = new Map();
+  const add = (id, w) => m.set(id, (m.get(id) || 0) + w);
+  for (const k of seen) for (const id of k.split("|")) add(id, 1);
+  const picks = data().picks || {};
+  for (let d = 1; d <= 4; d++) {
+    const p = picks[addDays(c.day, -d)];
+    if (p && !p.deleted && p.ids) for (const id of p.ids) add(id, d <= 2 ? 1 : 0.5);
+  }
+  return m;
+}
+
 function newSuggestion(reset) {
   let c = context();
   const k = ctxKey(c);
@@ -693,7 +709,7 @@ function newSuggestion(reset) {
     if (wk) { current = wk; seen.push(wk.key); renderOutfit(); savePick(c); return; }
   }
   const items = liveItems();
-  current = suggest({ items, feedback: data().feedback, clash: data().clash }, c, seen);
+  current = suggest({ items, feedback: data().feedback, clash: data().clash }, c, seen, { shown: recentlyShown(c) });
   if (current) { seen.push(current.key); if (seen.length > 10) seen.shift(); savePick(c); }
   renderOutfit();
 }

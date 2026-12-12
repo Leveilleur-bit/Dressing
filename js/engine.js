@@ -118,7 +118,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     else if (it.cat === "chaussures") {
       if (w.rain || w.snow || cold < 6) s += wm >= 2 ? 1 : -2;
       else if (warm > 24) s += wm <= 2 ? 1 : -2;
-    } else if (it.cat !== "haut") s -= (home ? 0.8 : 1.8) * Math.abs(wm - baseTarget);
+    } else if (it.cat === "bas") s -= (home ? 0.6 : 1) * Math.abs(wm - baseTarget); // un jean se porte très bien en hiver
+    else if (it.cat !== "haut") s -= (home ? 0.8 : 1.8) * Math.abs(wm - baseTarget);
 
     // saison
     const off = it.seasons && it.seasons.length && !it.seasons.includes(ctx.season);
@@ -159,6 +160,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     // adapter une tenue préparée : un léger avantage aux pièces déjà choisies
     if (opts.keep && opts.keep.has(it.id)) s += 1.2;
     if (opts.prev && opts.prev.has(it.id)) s -= { haut: 6, robe: 6, bas: 2 }[it.cat] || 0;
+    // déjà proposée récemment (autres idées de ce matin, propositions des jours d'avant) : place aux autres
+    if (opts.shown && opts.shown.has(it.id)) s -= Math.min(3, opts.shown.get(it.id)) * ({ haut: 2.2, robe: 2.2, bas: 2.6, chaussures: 0.8, veste: 0.6, manteau: 0.4 }[it.cat] || 0);
     return s;
   };
 
@@ -266,9 +269,11 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
   if (!ranked.length) return null;
   const fresh = ranked.filter((c) => !avoidKeys.includes(c.key));
   const cands = fresh.length ? fresh : ranked;
-  // on varie seulement entre des tenues presque aussi bonnes que la meilleure
-  const pool = cands.slice(0, 3).filter((c) => c.score >= cands[0].score - 3);
-  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  // on varie entre des tenues presque aussi bonnes que la meilleure, les meilleures ayant plus de chances
+  const pool = cands.slice(0, 6).filter((c) => c.score >= cands[0].score - 2.5);
+  const weights = pool.map((c) => Math.exp((c.score - cands[0].score) / 1.2));
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0), chosen = pool[0];
+  for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { chosen = pool[i]; break; } }
   const accOk = accessories.filter((a) => !chosen.pieces.some((p) => clash.has(clashKey(a.id, p.id))));
   const acc = home ? { pieces: [], reasons: [] } : pickAccessories(accOk, chosen.pieces, ctx, w, opts);
   if (must && must.cat === "accessoire" && !acc.pieces.some((a) => a.id === must.id)) acc.pieces.push(must);
