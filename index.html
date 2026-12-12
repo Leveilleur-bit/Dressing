@@ -183,6 +183,7 @@
     <div class="group"><span class="label">Créatrices et maisons</span><div class="chips" id="designer-chips"></div></div>
     <ul class="why" id="style-desc"></ul>
     <div class="group"><span class="label">Place de ton style dans les tenues</span><div class="chips" id="style-force"></div></div>
+    <button class="btn block" type="button" id="btn-tag-all">Faire étiqueter le style de mes pièces par la styliste</button>
     <div class="group">
       <label class="label" for="style-note">En quelques mots (pour la styliste)</label>
       <input type="text" id="style-note" maxlength="200" placeholder="ex. j'aime les tenues sobres avec une pièce forte, jamais de rose" autocomplete="off">
@@ -450,6 +451,11 @@
 <!-- ============ UN JOUR DU CALENDRIER ============ -->
 <div class="overlay" id="cal-overlay" hidden>
   <div class="sheet" id="cal-sheet"></div>
+</div>
+
+<!-- ============ ÉTIQUETTES DE STYLE ============ -->
+<div class="overlay" id="tag-overlay" hidden>
+  <div class="sheet" id="tag-sheet"></div>
 </div>
 
 <!-- ============ STATISTIQUES ============ -->

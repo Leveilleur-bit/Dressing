@@ -7,12 +7,12 @@ import { Repo, parseRepo } from "./js/github.js";
 import { fetchTwoDays, fetchRange, searchCity, locate } from "./js/weather.js";
 import { initCamera, takePhoto, takePhotos, cameraSupported, resizeFile } from "./js/camera.js";
 import { STYLES, STYLE_TAGS, MATERIALS } from "./js/styles.js";
-import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot, readAiLog } from "./js/ai.js";
+import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot, readAiLog, tagWardrobe } from "./js/ai.js";
 import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.18.0";
+const VERSION = "1.18.1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -203,6 +203,51 @@ function flatlay(pieces, small = false, interactive = false) {
     return "<" + tag + (interactive ? ' type="button" data-pid="' + esc(p.id) + '" aria-label="' + esc(p.name) + '"' : "") + ' class="fl-item ' + kind + '" style="left:' + r.x + "%;top:" + (r.y / H * 100).toFixed(2) + "%;width:" + r.w + "%;height:" + (r.h / H * 100).toFixed(2) + "%;z-index:" + (z[p.cat] || 2) + ";animation-delay:" + i * 0.05 + 's"' + data + ' title="' + esc(p.name) + '">' + glyph(p.cat, p.color, p.acc, p.name) + "</" + tag + ">";
   }).join("");
   return '<div class="flatlay' + (small ? " small" : "") + '" style="aspect-ratio:100 / ' + Math.round(H) + '">' + html + "</div>";
+}
+
+// ---------------- ÉTIQUETTES DE STYLE PAR LA STYLISTE ----------------
+let tagState = null; // {busy, status, props:[{id, styles, material, on}]}
+const tagLabel = (ids) => (ids || []).map((x) => (STYLE_TAGS.find((t) => t.id === x) || { label: x }).label).join(", ");
+function renderTagSheet() {
+  const st = tagState || {};
+  const byId = new Map(liveItems().map((i) => [i.id, i]));
+  let html = '<div class="sheet-head"><div><span class="label">La styliste</span><h2>Styles de tes pièces</h2></div><button class="x" type="button" data-tg="close" aria-label="Fermer">✕</button></div>';
+  if (st.busy) html += '<p class="note">' + esc(st.status || "La styliste regarde tes pièces…") + "</p>";
+  else if (st.error) html += '<p class="note err">' + esc(st.error) + '</p><button class="btn block" type="button" data-tg="run">Réessayer</button>';
+  else if (!st.props) {
+    html += '<p class="hint">La styliste regarde la photo de chacune de tes pièces et propose 1 ou 2 styles (classique, chic, décontracté, workwear…), et la matière quand elle se voit. Tu vérifies avant d\'appliquer. Environ 2 à 3 centimes par lot de 40 pièces.</p>' +
+      '<button class="btn primary block" type="button" data-tg="run">Lancer (' + liveItems().length + " pièces)</button>";
+  } else {
+    const changes = st.props.filter((p) => p.diff);
+    const on = changes.filter((p) => p.on).length;
+    html += '<p class="hint">' + (changes.length ? changes.length + " pièce" + (changes.length > 1 ? "s" : "") + " à mettre à jour. Touche une ligne pour la garder ou l'écarter." : "Tes pièces ont déjà les bons styles : rien à changer.") + "</p>" +
+      '<div class="tag-list">' + changes.map((p) => { const it = byId.get(p.id); if (!it) return "";
+        return '<button type="button" class="tag-row" data-tgi="' + esc(p.id) + '" aria-pressed="' + p.on + '">' + thumb(it) + '<span class="tag-body"><strong>' + esc(it.name) + '</strong><span class="note small">' +
+          esc((it.styles || []).length ? tagLabel(it.styles) : "aucun style") + " → </span><span>" + esc(tagLabel(p.styles)) + (p.material && !it.material ? " · " + esc((MATERIALS.find((m) => m.id === p.material) || {}).label || "") : "") + '</span></span><span class="tag-check" aria-hidden="true">' + (p.on ? "✓" : "") + "</span></button>"; }).join("") + "</div>" +
+      (changes.length ? '<button class="btn primary block" type="button" data-tg="apply"' + (on ? "" : " disabled") + ">Appliquer " + on + " changement" + (on > 1 ? "s" : "") + "</button>" : "");
+  }
+  $("tag-sheet").innerHTML = html;
+  hydratePhotos($("tag-sheet"));
+}
+async function runTagging() {
+  const key = aiKey();
+  if (!key) { $("tag-overlay").hidden = true; showTab("settings"); setTimeout(() => $("ai-key").focus(), 50); toast("Il faut la clé de la styliste."); return; }
+  const items = liveItems();
+  tagState = { busy: true, status: "La styliste regarde tes pièces…" }; renderTagSheet();
+  const loadImage = (it) => { const path = it.cut || it.photo; if (!path || !sync) return Promise.resolve(null); return sync.photoUrl(path).then((u) => fetch(u)).then((r) => r.blob()); };
+  try {
+    const res = await tagWardrobe(key, items, loadImage, (done, total) => { tagState.status = "La styliste regarde tes pièces… (" + Math.min(total, done + 40) + " sur " + total + ")"; renderTagSheet(); });
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const props = res.map((r) => { const it = byId.get(r.id); const cur = (it.styles || []).slice().sort().join(","); const diff = cur !== r.styles.slice().sort().join(",") || (!it.material && !!r.material); return { ...r, diff, on: diff }; });
+    tagState = { props };
+  } catch (e) { tagState = { error: aiErrText(e) }; }
+  renderTagSheet();
+}
+function applyTagging() {
+  const chosen = new Map(tagState.props.filter((p) => p.diff && p.on).map((p) => [p.id, p]));
+  mutate((d) => { for (const it of d.items) { const p = chosen.get(it.id); if (!p) continue; it.styles = p.styles; if (!it.material && p.material) it.material = p.material; it.updatedAt = Date.now(); } });
+  $("tag-overlay").hidden = true; tagState = null;
+  toast(chosen.size + " pièce" + (chosen.size > 1 ? "s" : "") + " mise" + (chosen.size > 1 ? "s" : "") + " à jour : ton style comptera davantage.");
 }
 
 // ---------------- STATISTIQUES ----------------
@@ -2554,6 +2599,10 @@ function bind() {
   delegate("lay", "pid", (id) => openPiece(id));
   on("btn-audit", "click", openAudit);
   on("btn-stats", "click", openStats);
+  on("btn-tag-all", "click", () => { if (isDemo()) { toast("Ajoute d'abord ton profil."); return; } if (!tagState || !tagState.busy) tagState = null; renderTagSheet(); $("tag-overlay").hidden = false; });
+  delegate("tag-sheet", "tg", (v) => { if (v === "close") $("tag-overlay").hidden = true; else if (v === "run") runTagging(); else if (v === "apply") applyTagging(); });
+  delegate("tag-sheet", "tgi", (id) => { const p = tagState.props.find((x) => x.id === id); if (p) { p.on = !p.on; renderTagSheet(); } });
+  on("tag-overlay", "click", (e) => { if (e.target === $("tag-overlay")) $("tag-overlay").hidden = true; });
   delegate("repair-row", "fixed", (id) => { const it = liveItems().find((i) => i.id === id); setRepair(id, false); toast((it ? it.name : "La pièce") + " est réparée : elle revient dans les tenues."); });
   delegate("stats-sheet", "stp", (d) => { statsPeriod = +d; renderStats(); });
   delegate("stats-sheet", "stx", () => { $("stats-overlay").hidden = true; });

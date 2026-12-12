@@ -15,7 +15,7 @@ Elle tient compte de :
 - **ton envie du jour** : confort, classe ou de la couleur.
 - **les superpositions** : chaque haut est une sous-couche (t-shirt, chemise, col roulé…) ou une couche intermédiaire (pull, sweat, gilet, surchemise…) ; quand il fait frais, l'appli met un t-shirt sous le pull, et un gilet ou une surchemise ne sortent jamais sans rien dessous ; un style **Layering** pousse aux trois couches visibles ;
 - **les accessoires** : écharpe, bonnet et gants quand il fait froid, lunettes et chapeau au soleil, sac, ceinture ou bijou assortis ;
-- **tes styles et créatrices** préférés (jusqu'à 3 par personne), et en option une **styliste IA**.
+- **tes styles et créatrices** préférés (jusqu'à 3 par personne), avec un réglage de leur place dans les tenues (une touche, équilibré, très marqué), et en option une **styliste IA**, qui peut aussi étiqueter le style de toutes tes pièces à partir des photos.
 - **tes looks favoris** (Réglages → Looks que j'aime) : des captures Instagram, Pinterest ou des photos de magazine, rangées dans le dépôt privé ; la styliste les regarde et en reprend l'esprit avec tes propres vêtements.
 
 Et aussi :
