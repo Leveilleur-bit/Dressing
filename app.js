@@ -1,6 +1,6 @@
 import { CATS, COLORS, WARM, PATTERNS, RAIN, SEASONS, OCCS, MOODS, MANUAL_TEMPS, GLYPH, ACC_TYPES, demoItems } from "./js/catalog.js";
 import { guess, seasonsFor } from "./js/guess.js";
-import { suggest, suggestMany, seasonOf, missingNote, comboKey, daysBetween, planTrip } from "./js/engine.js";
+import { suggest, suggestMany, seasonOf, missingNote, comboKey, daysBetween, planTrip, clashKey } from "./js/engine.js";
 import { suggestGaps, MILESTONES, countOutfits } from "./js/gaps.js";
 import { Sync, LS, uid, getProfiles, saveProfiles, getActiveId, setActiveId } from "./js/store.js";
 import { Repo, parseRepo } from "./js/github.js";
@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -367,7 +367,7 @@ function adaptReady() {
   if (!current) return;
   const c = context();
   const keepIds = new Set(current.pieces.map((p) => p.id));
-  const r = suggest({ items: liveItems(), feedback: data().feedback }, c, [], { keep: keepIds });
+  const r = suggest({ items: liveItems(), feedback: data().feedback, clash: data().clash }, c, [], { keep: keepIds });
   if (!r) return;
   const changed = r.pieces.filter((p) => !keepIds.has(p.id)).map((p) => p.name);
   current = { ...r, ai: false, title: "" };
@@ -475,7 +475,7 @@ function openPiece(id) {
   } else if (cands.length) {
     const main = current.pieces.filter((x) => x.cat !== "accessoire");
     const evaluate = cands.map((i) => main.map((x) => (x.id === p.id ? i : x)));
-    const ranked = suggest({ items: liveItems(), feedback: data().feedback }, c, [], { evaluate }) || [];
+    const ranked = suggest({ items: liveItems(), feedback: data().feedback, clash: data().clash }, c, [], { evaluate }) || [];
     alts = ranked.slice(0, 8).map((r) => ({ item: r.pieces.find((x) => !inOutfit.has(x.id)), reasons: r.reasons })).filter((a) => a.item);
   }
   pieceFor = { id, alts };
@@ -483,6 +483,7 @@ function openPiece(id) {
   const removable = p.cat === "accessoire" || p.cat === "veste" || p.cat === "manteau" || (p.cat === "haut" && mainCount > 1);
   $("piece-sheet").innerHTML = '<div class="sheet-head"><div><span class="label">' + esc(catLabel(p)) + "</span><h2>" + esc(p.name) + '</h2></div><button class="x" type="button" data-pa="close" aria-label="Fermer">✕</button></div>' +
     '<div class="actions"><button class="btn" type="button" data-pa="fiche">Voir la fiche</button><button class="btn" type="button" data-pa="repair">À réparer</button>' + (removable ? '<button class="btn" type="button" data-pa="remove">Enlever de la tenue</button>' : "") + "</div>" +
+    (current.pieces.length > 1 ? '<span class="label">Ne va pas avec…</span><div class="chips">' + current.pieces.filter((x) => x.id !== p.id).map((x) => '<button type="button" class="chip" data-pclash="' + esc(x.id) + '">' + esc(x.name) + "</button>").join("") + "</div>" : "") +
     '<span class="label">' + (alts.length ? "Changer pour… (les mieux assorties d'abord)" : "Rien d'autre de propre dans cette catégorie pour le moment.") + "</span>" +
     (alts.length ? '<div class="alt-grid">' + alts.map((a, i) => {
       const it = a.item; const path = it.cut || it.photo;
@@ -692,7 +693,7 @@ function newSuggestion(reset) {
     if (wk) { current = wk; seen.push(wk.key); renderOutfit(); savePick(c); return; }
   }
   const items = liveItems();
-  current = suggest({ items, feedback: data().feedback }, c, seen);
+  current = suggest({ items, feedback: data().feedback, clash: data().clash }, c, seen);
   if (current) { seen.push(current.key); if (seen.length > 10) seen.shift(); savePick(c); }
   renderOutfit();
 }
@@ -814,6 +815,7 @@ async function askAi() {
   }
   const worn = [...wornCount].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => { const t = names(k); return t ? t + (n > 1 ? " (" + n + " fois)" : "") : ""; }).filter(Boolean);
   const choices = (data().aiChoices || []).slice(-8).reverse().map((x) => { const n = names(x.key); return n ? n + " (" + x.angle.toLowerCase() + (x.over && x.over.length ? ", préférée à : " + x.over.join(" / ").toLowerCase() : "") + ")" : ""; }).filter(Boolean);
+  const clashes = Object.entries(data().clash || {}).filter(([, v]) => v && !v.deleted).map(([k]) => k.split("|").map((id) => byId.get(id))).filter(([a, b]) => a && b).map(([a, b]) => a.name + " + " + b.name);
   const composed = liveOutfits().filter((o) => o.source === "moi").slice(0, 8).map((o) => o.ids.map((id) => byId.get(id)).filter(Boolean).map((i) => i.name).join(" + ")).filter(Boolean);
   try {
     const loadImage = (it) => {
@@ -821,7 +823,7 @@ async function askAi() {
       if (!path || !sync) return Promise.resolve(null);
       return sync.photoUrl(path).then((u) => fetch(u)).then((r) => r.blob());
     };
-    const r = await askStylist(key, { items, ctx: c, weather: weather[dayOffset], prefs: prefs(), choices, looks: liveLooks(), loadLook: (l) => sync ? sync.photoUrl(l.photo).then((u) => fetch(u)).then((r) => r.blob()) : Promise.resolve(null), liked, disliked, lessons, noPieces, worn, composed, current: current.pieces.map((p) => p.name).join(" + "), loadImage });
+    const r = await askStylist(key, { items, ctx: c, weather: weather[dayOffset], prefs: prefs(), clashes, choices, looks: liveLooks(), loadLook: (l) => sync ? sync.photoUrl(l.photo).then((u) => fetch(u)).then((r) => r.blob()) : Promise.resolve(null), liked, disliked, lessons, noPieces, worn, composed, current: current.pieces.map((p) => p.name).join(" + "), loadImage });
     msg.hidden = true;
     proposals = { day: c.day, list: r.options.map((o) => ({ ...o, pieces: o.ids.map((id) => byId.get(id)).filter(Boolean) })).filter((o) => o.pieces.length) };
     openProposals();
@@ -1056,7 +1058,7 @@ async function computeWeek() {
     days.push({ day, season: seasonOf(day), occ, w, important: !!(a && a.important), label: fmtDay(day, { weekday: "long", day: "numeric" }) });
   }
   const items = liveItems().map((i) => ({ ...i, dirty: false }));
-  const res = planTrip({ items, feedback: data().feedback }, days, { mood: "", styles: prefs().styles || [] });
+  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", styles: prefs().styles || [] });
   return {
     start,
     outfits: res.outfits.map((o, i) => ({ day: o.day, label: days[i].label, occ: days[i].occ, ids: o.pieces.map((p) => p.id) })),
@@ -1184,7 +1186,7 @@ async function computePlan(trip) {
   const mid = days[Math.floor((days.length - 1) / 2)];
   for (const x of trip.extra) days.push({ ...mid, occ: x, label: "En plus" });
   const items = liveItems().map((i) => ({ ...i, dirty: false }));
-  const res = planTrip({ items, feedback: data().feedback }, days, { mood: "", important: false, styles: prefs().styles || [] });
+  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", important: false, styles: prefs().styles || [] });
   return {
     outfits: res.outfits.map((o, i) => ({ day: o.day, label: days[i].label, occ: days[i].occ, ids: o.pieces.map((p) => p.id) })),
     packed: res.packed.map((p) => p.id),
@@ -1426,7 +1428,7 @@ async function addLooks(files) {
 }
 
 // ---------------- POURQUOI CE REFUS ----------------
-const WHY = { couleurs: "Trop de couleurs", accord: "Couleurs qui ne vont pas ensemble", meteo: "Pas adaptée à la météo", occasion: "Pas pour l'occasion", style: "Pas mon style", confort: "Pas confortable", piece: "Une pièce me déplaît" };
+const WHY = { couleurs: "Trop de couleurs", accord: "Des pièces ne vont pas ensemble", meteo: "Pas adaptée à la météo", occasion: "Pas pour l'occasion", style: "Pas mon style", confort: "Pas confortable", piece: "Une pièce me déplaît" };
 let whyFor = null;
 function askWhy(key, pieces) {
   whyFor = { key, pieces };
@@ -1440,11 +1442,34 @@ function whyPieces() {
   $("why-chips").innerHTML = whyFor.pieces.map((p) => '<button type="button" class="chip" data-piece="' + esc(p.id) + '">' + esc(p.name) + "</button>").join("") +
     '<button type="button" class="chip skip" data-why="skip">Passer</button>';
 }
+/** « Des pièces ne vont pas ensemble » : on choisit lesquelles (au moins deux). */
+function whyClash() {
+  whyFor.sel = whyFor.sel || new Set();
+  $("why-q").textContent = "Lesquelles ne vont pas ensemble ? Touche-en au moins deux.";
+  $("why-chips").innerHTML = whyFor.pieces.map((p) => '<button type="button" class="chip" data-cl="' + esc(p.id) + '" aria-pressed="' + whyFor.sel.has(p.id) + '">' + esc(p.name) + "</button>").join("") +
+    '<button type="button" class="chip chip-ok" data-why="clash-ok"' + (whyFor.sel.size < 2 ? " disabled" : "") + ">Valider</button>" +
+    '<button type="button" class="chip skip" data-why="skip">Passer</button>';
+}
+/** Retient que ces pièces ne vont pas ensemble, deux à deux. */
+function addClashes(ids) {
+  mutate((d) => {
+    d.clash = d.clash || {};
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) d.clash[clashKey(ids[i], ids[j])] = { t: Date.now() };
+  });
+}
+function removeClash(k) { mutate((d) => { if (d.clash && d.clash[k]) d.clash[k] = { deleted: true, t: Date.now() }; }); }
+/** Pour une pièce : les pièces avec lesquelles elle ne va pas. */
+function clashesOf(id) {
+  const byId = new Map((data().items || []).filter((i) => !i.deleted).map((i) => [i.id, i]));
+  return Object.entries(data().clash || {}).filter(([k, v]) => v && !v.deleted && k.split("|").includes(id))
+    .map(([k]) => ({ key: k, other: byId.get(k.split("|").find((x) => x !== id)) })).filter((x) => x.other);
+}
 function setWhy(key, extra) {
   const apply = (d) => { d.feedback = d.feedback || {}; d.feedback[key] = { ...(d.feedback[key] || { v: -1 }), ...extra, t: Date.now() }; };
   if (isDemo()) apply(demoDoc); else sync.change(apply);
   $("why-box").hidden = true;
-  toast(extra.piece ? "Compris : cette pièce passera après les autres." : "Compris, c'est retenu.");
+  const byId = new Map(liveItems().map((i) => [i.id, i]));
+  toast(extra.piece ? "Compris : cette pièce passera après les autres." : extra.clash ? "Compris : " + extra.clash.map((id) => (byId.get(id) || {}).name).filter(Boolean).join(" et ") + " ne seront plus proposés ensemble." : "Compris, c'est retenu.");
 }
 
 // ---------------- MES TENUES ----------------
@@ -1628,7 +1653,7 @@ function openWith(item) {
   let c = context();
   const occNote = (item.occ || []).includes(c.occ) ? "" : (item.occ || [])[0];
   if (occNote) c = { ...c, occ: occNote };
-  withResults = suggestMany({ items: item.wish ? liveItems().concat(item) : liveItems(), feedback: data().feedback }, c, 4, { must: item });
+  withResults = suggestMany({ items: item.wish ? liveItems().concat(item) : liveItems(), feedback: data().feedback, clash: data().clash }, c, 4, { must: item });
   const occLabel = (OCCS.find((o) => o.id === c.occ) || {}).label || "";
   $("with-sheet").innerHTML = '<div class="sheet-head"><div><span class="label">Que porter avec</span><h2>' + esc(item.name) + '</h2></div><button class="x" type="button" data-wa="close" aria-label="Fermer">✕</button></div>' +
     '<p class="note">' + (weather[dayOffset] ? "Pour la météo " + (dayOffset === 0 ? "d'aujourd'hui" : "de demain") : "Pour la saison") + " · " + esc(occLabel) + (item.dirty ? " · attention, cette pièce est au sale" : "") + "</p>" +
@@ -2093,6 +2118,9 @@ function renderItemSheet() {
   $("f-warm").innerHTML = chips(WARM, "warmth", false, "w");
   $("f-season").innerHTML = chips(SEASONS, "seasons", true, "s");
   $("f-rain").innerHTML = chips(RAIN, "rain", false, "r");
+  const cl = editing ? clashesOf(editing.id) : [];
+  $("f-clash-group").hidden = !cl.length;
+  $("f-clash").innerHTML = cl.map((c) => '<button type="button" class="chip" data-unclash="' + esc(c.key) + '" title="Retirer">' + esc(c.other.name) + " ✕</button>").join("");
   $("f-layer-group").hidden = draft.cat !== "haut";
   if (draft.cat === "haut") {
     const auto = layerOf({ ...draft, layer: null, name: $("f-name").value || draft.name || "" });
@@ -2340,9 +2368,12 @@ function bind() {
   delegate("why-chips", "why", (w) => {
     if (w === "skip") { $("why-box").hidden = true; return; }
     if (w === "piece") { whyPieces(); return; }
+    if (w === "accord") { whyClash(); return; }
+    if (w === "clash-ok") { const ids = [...whyFor.sel]; if (ids.length < 2) return; addClashes(ids); setWhy(whyFor.key, { why: "accord", clash: ids }); return; }
     setWhy(whyFor.key, { why: w });
   });
   delegate("why-chips", "piece", (id) => setWhy(whyFor.key, { why: "piece", piece: id }));
+  delegate("why-chips", "cl", (id) => { if (whyFor.sel.has(id)) whyFor.sel.delete(id); else whyFor.sel.add(id); whyClash(); });
   delegate("worn-box", "dirty", (id, b) => { setDirty(id, b.getAttribute("aria-pressed") !== "true"); });
   on("worn-box", "click", (e) => { if (e.target.id === "btn-unwear") unwearCurrent(); });
   on("btn-connect", "click", () => openProfile(null));
@@ -2385,6 +2416,7 @@ function bind() {
   delegate("f-season", "s", (v) => { draft.seasons = draft.seasons.includes(v) ? draft.seasons.filter((x) => x !== v) : draft.seasons.concat(v); touch("seasons"); renderItemSheet(); });
   delegate("f-rain", "r", (v) => { draft.rain = v; touch("rain"); renderItemSheet(); });
   delegate("f-layer", "ly", (v) => { draft.layer = v || null; renderItemSheet(); });
+  delegate("f-clash", "unclash", (k) => { removeClash(k); toast("Ces deux pièces pourront de nouveau être proposées ensemble."); setTimeout(renderItemSheet, 120); });
   delegate("f-style", "st", (v) => { draft.styles = draft.styles.includes(v) ? draft.styles.filter((x) => x !== v) : draft.styles.concat(v); touch("styles"); renderItemSheet(); });
   delegate("f-mat", "mat", (v) => { draft.material = draft.material === v ? null : v; touch("material"); refill(); });
   delegate("f-occ", "o", (v) => { draft.occ = draft.occ.includes(v) ? draft.occ.filter((x) => x !== v) : draft.occ.concat(v); touch("occ"); refill(); });
@@ -2496,6 +2528,12 @@ function bind() {
   on("btn-props", "click", openProposals);
   delegate("piece-sheet", "pa", (act, b) => pieceAction(act, b));
   delegate("piece-sheet", "alti", (i) => pickAlt(i));
+  delegate("piece-sheet", "pclash", (otherId) => {
+    const p = current && current.pieces.find((x) => x.id === pieceFor.id), o = current && current.pieces.find((x) => x.id === otherId); if (!p || !o) return;
+    addClashes([p.id, o.id]);
+    toast("Compris : " + p.name + " et " + o.name + " ne seront plus proposés ensemble. Choisis une autre pièce ci-dessous.");
+    setTimeout(() => openPiece(p.id), 150);
+  });
   on("piece-overlay", "click", (e) => { if (e.target === $("piece-overlay")) $("piece-overlay").hidden = true; });
 
   on("btn-batch", "click", openBatch);
