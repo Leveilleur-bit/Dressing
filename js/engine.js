@@ -3,6 +3,11 @@ import { COLORS, CATS, ACC_TYPES } from "./catalog.js";
 import { styleScore, STYLES } from "./styles.js";
 import { layerOf, isOpenLayer, summerOnly, yearRoundBase } from "./layers.js";
 
+// jambes nues : short, bermuda, jupe courte… jamais quand il fait froid, même à la maison
+const BARE = /(^|[^a-z])(short|bermuda|cycliste|mini-jupe|minijupe|jupe courte|pantacourt|corsaire)/;
+const plain = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+export const isBareLegs = (it) => (it.cat === "bas" || it.cat === "robe") && BARE.test(plain(it.name));
+
 export function seasonOf(dateStr) {
   const d = new Date(dateStr + "T12:00:00");
   const m = d.getMonth() + 1, day = d.getDate();
@@ -119,6 +124,7 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
       if (w.rain || w.snow || cold < 6) s += wm >= 2 ? 1 : -2;
       else if (warm > 24) s += wm <= 2 ? 1 : -2;
     } else if (it.cat === "bas") s -= (home ? 0.6 : 1) * Math.abs(wm - baseTarget); // un jean se porte très bien en hiver
+    if (isBareLegs(it)) { if (cold < 16) s -= 14; else if (cold < 20) s -= home ? 1 : 3; }
     else if (it.cat !== "haut") s -= (home ? 0.8 : 1.8) * Math.abs(wm - baseTarget);
 
     // saison
@@ -152,7 +158,7 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
       if (d !== null && d < restDays) s -= 4 + (restDays - d);
       // une pièce jamais portée ou oubliée depuis longtemps remonte nettement
       // (sauf hors saison : une pièce d'été oubliée en hiver ne doit pas remonter, sauf en sous-couche)
-      else s += Math.min(d === null ? 35 : d, 45) * 0.1 * (off && !yearRoundBase(it) ? 0.2 : 1);
+      else s += Math.min(d === null ? 35 : d, 45) * 0.1 * ((off && !yearRoundBase(it)) || (isBareLegs(it) && cold < 16) ? 0.2 : 1);
     }
     // valise : réutiliser ce qui est déjà dans la valise, éviter de remettre la même chose deux jours de suite
     // (un bas ou une veste se remettent facilement, un haut beaucoup moins)
@@ -460,6 +466,7 @@ export function checkOutfit(pieces, ctx, data = {}) {
     else if (cold < 10 && p.seasons && p.seasons.length && !p.seasons.some((x) => x === "automne" || x === "hiver") && p.cat !== "accessoire") out.push(p.name + " trop légère pour le froid");
   }
   if ((ctx.w.rain || ctx.w.snow) && main.some((p) => p.rain === "fragile")) out.push("une pièce qui craint la pluie");
+  const bare = main.find(isBareLegs); if (bare && cold < 16) out.push(bare.name + " par " + Math.round(cold) + "°");
   for (const p of pieces) { if (p.dirty) out.push(p.name + " est au sale"); if (p.stored) out.push(p.name + " est rangée"); if (p.repair) out.push(p.name + " est à réparer"); }
   const clash = data.clash || {};
   for (let a = 0; a < pieces.length; a++) for (let b = a + 1; b < pieces.length; b++) {
