@@ -152,6 +152,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     "- 3e « La redécouverte » : construite autour d'une pièce peu ou pas portée depuis longtemps.",
     "Les trois tenues ne doivent pas partager plus de deux pièces principales.",
     "Une tenue = un haut et un bas, ou une robe ; des chaussures s'il y en a ; une seule couche extérieure (veste OU manteau) si la météo le demande : manteau quand il fait froid, veste quand c'est doux. Tu peux superposer deux hauts : une sous-couche sous une couche intermédiaire.",
+    "Jamais de short, bermuda ou jupe courte quand il fait moins de 16° le matin, même pour rester à la maison.",
     "SUPERPOSITIONS (layering) :",
     "- Une couche intermédiaire portée ouverte (gilet, cardigan, surchemise, sweat zippé) va TOUJOURS sur une sous-couche (t-shirt, chemise, col roulé fin) : jamais seule.",
     "- Par temps froid, superpose : sous-couche + couche intermédiaire + veste ou manteau. Un t-shirt marqué printemps-été se porte très bien en hiver sous un pull : c'est même le bon moyen de faire tourner les t-shirts.",
