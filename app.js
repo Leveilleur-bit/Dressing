@@ -455,7 +455,7 @@ function chooseProposal(i) {
       context: {
         occ: c.occ, season: c.season, mood: c.mood || "",
         styles: c.styles || [], styleForce: c.styleForce,
-        important: c.important, morning: c.w.morning, rain: c.w.rain
+        important: c.important, morning: c.w.morning, afternoon: c.w.afternoon, rain: c.w.rain, wind: c.w.wind, snow: c.w.snow, liveWeather: c.live
       },
       t: Date.now()
     }).slice(-30);
