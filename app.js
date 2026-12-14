@@ -450,7 +450,15 @@ function chooseProposal(i) {
   const over = proposals.list.filter((x) => x !== o).map((x) => x.angle);
   mutate((d) => {
     const rejected = proposals.list.filter((x) => x !== o).map((x) => x.pieces.map((p) => p.id));
-    d.aiChoices = (d.aiChoices || []).concat({ key: current.key, angle: o.angle, over, rejected, t: Date.now() }).slice(-30);
+    d.aiChoices = (d.aiChoices || []).concat({
+      key: current.key, angle: o.angle, over, rejected,
+      context: {
+        occ: c.occ, season: c.season, mood: c.mood || "",
+        styles: c.styles || [], styleForce: c.styleForce,
+        important: c.important, morning: c.w.morning, rain: c.w.rain
+      },
+      t: Date.now()
+    }).slice(-30);
   });
   $("props-overlay").hidden = true;
   renderOutfit();
