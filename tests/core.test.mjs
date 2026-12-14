@@ -34,6 +34,26 @@ test("formatStylistChoices turns selected and rejected looks into readable learn
   assert.match(lines[0], /la plus osée/);
 });
 
+test("formatStylistChoices preserves the context in which a look was chosen", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = [item("coat", "manteau", { name: "Manteau camel" })];
+  const lines = formatStylistChoices([{
+    key: "coat", angle: "La sûre", rejected: [],
+    context: {
+      occ: "travail", season: "hiver", mood: "sobre",
+      styles: ["classique"], styleForce: "fort",
+      morning: 3, rain: true, important: true
+    }
+  }], items);
+  assert.match(lines[0], /occasion travail/);
+  assert.match(lines[0], /saison hiver/);
+  assert.match(lines[0], /envie sobre/);
+  assert.match(lines[0], /styles classique/);
+  assert.match(lines[0], /matin 3°/);
+  assert.match(lines[0], /pluie/);
+  assert.match(lines[0], /journée importante/);
+});
+
 test("formatStylistChoices limits context to the eight latest choices and supports legacy history", async () => {
   const { formatStylistChoices } = await import("../js/ai.js");
   const items = Array.from({ length: 10 }, (_, i) => item("piece-" + i, "haut", { name: "Pièce " + i }));
