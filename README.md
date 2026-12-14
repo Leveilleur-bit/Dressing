@@ -86,6 +86,8 @@ Sur un appareil partagé, on peut ajouter les deux profils et passer de l'un à 
 2. Crée une clé API (**API Keys → Create Key**).
 3. Dans l'appli : **Réglages → Styliste IA**, colle la clé, puis **Vérifier et enregistrer**.
 
+**Sécurité des identifiants :** le jeton GitHub et la clé Anthropic sont enregistrés dans le stockage local du navigateur, sans chiffrement applicatif. Toute personne ayant accès à ce profil de navigateur ou à une page compromise pourrait les récupérer. Utilise des jetons à permissions minimales, fixe une limite de dépense Anthropic, évite les appareils partagés et révoque immédiatement tout jeton perdu. Pour un usage multi-utilisateur/public, il faudra déplacer les appels sensibles derrière un serveur sécurisé.
+
 La même clé sert à trois choses, chacune à environ 1 centime :
 
 - **Demander à la styliste** : 3 tenues au choix (la sûre, la plus osée, la redécouverte), et ton choix lui apprend ton goût ; elle reçoit la liste des vêtements, la météo, les styles choisis et une planche photo numérotée de toutes les pièces, pour juger les vraies couleurs et matières (environ 2 centimes). Elle reçoit aussi tes tenues réellement portées, celles que tu as composées, celles que tu aimes ou refuses avec leur raison, pour s'adapter à ton goût ;
