@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feat/editorial-ux-refresh, feat/style-stylist-quality, feat/stylist-personal-learning, feat/daily-look-stability]
+    branches: [feat/editorial-ux-refresh, feat/style-stylist-quality, feat/stylist-personal-learning, feat/daily-look-stability, feat/dressing-insights-dashboard]
 permissions:
   contents: read
 jobs:
