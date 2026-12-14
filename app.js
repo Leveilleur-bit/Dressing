@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.18.2";
+const VERSION = "1.18.3";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
