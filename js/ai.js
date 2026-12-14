@@ -14,8 +14,20 @@ export function formatStylistChoices(history = [], items = []) {
     const rejected = (choice.rejected || []).map((ids) => names(ids).join(" + ")).filter(Boolean);
     const alternatives = rejected.length ? rejected.join(" / ")
       : (choice.over || []).join(" / ").toLowerCase();
+    const context = choice.context || {};
+    const contextParts = [
+      context.occ ? "occasion " + context.occ : "",
+      context.season ? "saison " + context.season : "",
+      context.mood ? "envie " + context.mood : "",
+      Array.isArray(context.styles) && context.styles.length ? "styles " + context.styles.join("/") : "",
+      context.styleForce ? "intensité " + context.styleForce : "",
+      Number.isFinite(context.morning) ? "matin " + Math.round(context.morning) + "°" : "",
+      context.rain ? "pluie" : "",
+      context.important ? "journée importante" : ""
+    ].filter(Boolean);
     return "Choisie : " + selected.join(" + ") + " (" + String(choice.angle || "proposition").toLowerCase() + ")" +
-      (alternatives ? " ; préférée à : " + alternatives : "");
+      (alternatives ? " ; préférée à : " + alternatives : "") +
+      (contextParts.length ? " ; contexte : " + contextParts.join(", ") : "");
   }).filter(Boolean);
 }
 
