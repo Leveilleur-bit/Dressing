@@ -9,7 +9,7 @@ export function formatStylistChoices(history = [], items = []) {
   const safeHistory = Array.isArray(history) ? history.filter((choice) => choice && typeof choice === "object").slice(-8).reverse() : [];
   const safeItems = Array.isArray(items) ? items.filter((item) => item && typeof item.id === "string" && typeof item.name === "string") : [];
   const byId = new Map(safeItems.map((item) => [item.id, item]));
-  const clean = (value, max = 80) => typeof value === "string" ? value.replace(/[\\r\\n]+/g, " ").trim().slice(0, max) : "";
+  const clean = (value, max = 80) => typeof value === "string" ? value.replace(/\\r?\\n/g, " ").trim().slice(0, max) : "";
   const names = (ids) => (Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string")
     .map((id) => byId.get(id)).filter(Boolean).map((item) => clean(item.name)).filter(Boolean);
   return safeHistory.map((choice) => {
