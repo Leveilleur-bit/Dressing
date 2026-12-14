@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.18.2";
+const VERSION = "1.18.6";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -593,7 +593,7 @@ function defaultManual() {
   const m = new Date().getMonth();
   return [11, 0, 1].includes(m) ? "froid" : [5, 6, 7].includes(m) ? "chaud" : [4, 8].includes(m) ? "doux" : "frais";
 }
-const ctxKey = (c) => [c.day, c.occ, c.mood, c.important, Math.round(c.w.morning), Math.round(c.w.afternoon), c.w.rain, c.restDays, c.styles.join("+")].join("/");
+const ctxKey = (c) => [c.day, c.occ, c.mood, c.important, Math.round(c.w.morning), Math.round(c.w.afternoon), c.w.rain, c.w.snow, c.w.wind, c.restDays, c.styles.join("+"), c.styleForce].join("/");
 
 // ---------------- AUJOURD'HUI ----------------
 function renderWeather() {
@@ -1988,13 +1988,14 @@ function renderAll() {
 // ---------------- synchro : affichage de l'état ----------------
 function onStatus(state, msg) {
   const el = $("sync");
-  el.classList.toggle("bad", state === "auth" || state === "notfound" || state === "error");
+  el.classList.toggle("bad", state === "auth" || state === "notfound" || state === "error" || state === "storage");
   const text = {
     ok: "", saving: "Enregistrement…",
+    storage: "Espace de stockage insuffisant : la sauvegarde locale a échoué" + (msg ? " (" + msg + ")" : "") + ". Garde l'application ouverte jusqu'à la confirmation de la synchronisation GitHub.",
     offline: "Hors connexion. Tes changements sont gardés sur ce téléphone et partiront dès que le réseau revient.",
     auth: "GitHub refuse le jeton. Il a peut-être expiré : crée-en un nouveau et mets-le dans Réglages.",
     notfound: "Dépôt introuvable avec ce jeton. Vérifie son nom dans Réglages et que le jeton y a accès.",
-    error: "L'enregistrement sur GitHub n'a pas abouti" + (msg ? " (" + msg + ")" : "") + ". Nouvel essai à la prochaine modification."
+    error: "L'enregistrement sur GitHub n'a pas abouti" + (msg ? " (" + msg + ")" : "") + ". Les changements restent en attente ; nouvel essai au retour du réseau ou à la prochaine modification."
   }[state];
   el.textContent = text || "";
   el.hidden = !text;

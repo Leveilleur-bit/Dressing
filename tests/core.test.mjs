@@ -1,0 +1,250 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { seasonOf, warmthFor, daysBetween, isBareLegs, comboKey, checkOutfit } from "../js/engine.js";
+import { emptyDoc, merge } from "../js/store.js";
+
+const ctx = (overrides = {}) => ({
+  day: "2026-01-15", season: "hiver", occ: "quotidien", mood: "",
+  w: { morning: 5, afternoon: 7, rain: false, snow: false, wind: 0 },
+  ...overrides
+});
+const item = (id, cat, extra = {}) => ({
+  id, name: id, cat, color: "noir", pattern: "uni", warmth: 2,
+  seasons: ["automne", "hiver"], occ: ["quotidien"], ...extra
+});
+
+test("seasonOf uses weather-season boundaries", () => {
+  assert.equal(seasonOf("2026-02-28"), "hiver");
+  assert.equal(seasonOf("2026-03-01"), "printemps");
+  assert.equal(seasonOf("2026-06-01"), "ete");
+  assert.equal(seasonOf("2026-09-01"), "automne");
+  assert.equal(seasonOf("2026-12-01"), "hiver");
+});
+
+test("warmthFor handles thresholds and missing temperature", () => {
+  assert.equal(warmthFor(null), 2);
+  assert.equal(warmthFor(8.9), 3);
+  assert.equal(warmthFor(9), 2);
+  assert.equal(warmthFor(18.9), 2);
+  assert.equal(warmthFor(19), 1);
+});
+
+test("daysBetween compares calendar days, not elapsed hours", () => {
+  assert.equal(daysBetween(null, "2026-01-15"), null);
+  assert.equal(daysBetween("2026-01-14T23:55:00Z", "2026-01-15"), 1);
+  assert.equal(daysBetween("2026-01-01", "2026-01-15"), 14);
+});
+
+test("bare-leg detection is accent-insensitive and category-limited", () => {
+  assert.equal(isBareLegs(item("short en jean", "bas")), true);
+  assert.equal(isBareLegs(item("Mini-jupe", "bas")), true);
+  assert.equal(isBareLegs(item("pantalon", "bas")), false);
+  assert.equal(isBareLegs(item("short", "haut")), false);
+});
+
+test("comboKey is independent of piece order", () => {
+  assert.equal(comboKey([{id:"b"}, {id:"a"}]), "a|b");
+  assert.equal(comboKey([{id:"a"}, {id:"b"}]), "a|b");
+});
+
+test("merge keeps the most recently updated version of each item", () => {
+  const local = { ...emptyDoc(), items: [item("same","haut",{name:"local newer",updatedAt:20}), item("local","bas",{updatedAt:5})] };
+  const remote = { ...emptyDoc(), items: [item("same","haut",{name:"remote older",updatedAt:10}), item("remote","robe",{updatedAt:7})] };
+  const result = merge(local, remote);
+  assert.equal(result.items.find(x => x.id === "same").name, "local newer");
+  assert.deepEqual(new Set(result.items.map(x => x.id)), new Set(["same","local","remote"]));
+});
+
+test("merge resolves timestamped feedback and caps history", () => {
+  const history = Array.from({length: 410}, (_, i) => ({id:String(i), day:"2026-01-01", t:i}));
+  const local = { ...emptyDoc(), feedback:{look:{v:1,t:30}}, history };
+  const remote = { ...emptyDoc(), feedback:{look:{v:-1,t:20}} };
+  const result = merge(local, remote);
+  assert.equal(result.feedback.look.v, 1);
+  assert.equal(result.history.length, 400);
+});
+
+test("checkOutfit catches missing essentials and unsafe cold-weather outfit", () => {
+  const issues = checkOutfit([item("t-shirt","haut")], ctx(), {});
+  assert.ok(issues.some(x => x.includes("pas de chaussures")));
+  assert.ok(issues.some(x => x.includes("pas de veste ni de manteau")));
+});
+
+test("checkOutfit flags open cardigan without a base layer and duplicate outerwear", () => {
+  const pieces = [
+    item("cardigan", "haut", {name:"Cardigan"}),
+    item("veste", "veste"),
+    item("manteau", "manteau"),
+    item("jean", "bas"),
+    item("boots", "chaussures")
+  ];
+  const issues = checkOutfit(pieces, ctx({w:{morning:16,afternoon:18,rain:false,snow:false,wind:0}}), {});
+  assert.ok(issues.some(x => x.includes("porté sans rien dessous")));
+  assert.ok(issues.some(x => x.includes("veste et manteau ensemble")));
+});
+
+
+test("Sync retries a GitHub write conflict and then confirms the save", async () => {
+  const { Sync } = await import("../js/store.js");
+  const { GitHubError } = await import("../js/github.js");
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key)
+  };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  let reads = 0, writes = 0;
+  const repo = {
+    async getJson() { reads++; return { data: emptyDoc(), sha: "remote-sha" }; },
+    async putJson() {
+      writes++;
+      if (writes === 1) throw new GitHubError(409, "concurrent update");
+      return "saved-sha";
+    }
+  };
+  const statuses = [];
+  const sync = new Sync({ id: "test-profile" }, {
+    repo, onData() {}, onStatus: (state, message) => statuses.push({ state, message })
+  });
+  sync.doc.items.push(item("local-piece", "haut"));
+  sync.pending = true;
+  sync.localSaved = true;
+  try {
+    await sync.sync();
+    assert.equal(reads, 2);
+    assert.equal(writes, 2);
+    assert.equal(sync.pending, false);
+    assert.equal(sync.sha, "saved-sha");
+    assert.equal(statuses.at(-1).state, "ok");
+  } finally {
+    sync.destroy();
+    delete globalThis.window;
+    delete globalThis.localStorage;
+  }
+});
+
+test("Sync leaves changes pending after four consecutive write conflicts", async () => {
+  const { Sync } = await import("../js/store.js");
+  const { GitHubError } = await import("../js/github.js");
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key)
+  };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  let reads = 0, writes = 0;
+  const repo = {
+    async getJson() { reads++; return { data: emptyDoc(), sha: "remote-sha" }; },
+    async putJson() { writes++; throw new GitHubError(409, "concurrent update"); }
+  };
+  const statuses = [];
+  const sync = new Sync({ id: "test-profile" }, {
+    repo, onData() {}, onStatus: (state, message) => statuses.push({ state, message })
+  });
+  sync.doc.items.push(item("local-piece", "haut"));
+  sync.pending = true;
+  sync.localSaved = true;
+  try {
+    await sync.sync();
+    assert.equal(reads, 4);
+    assert.equal(writes, 4);
+    assert.equal(sync.pending, true);
+    assert.equal(statuses.at(-1).state, "error");
+  } finally {
+    sync.destroy();
+    delete globalThis.window;
+    delete globalThis.localStorage;
+  }
+});
+
+
+test("suggest never recommends deleted, dirty, stored, repair or wish-list pieces", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const good = [
+    item("good-top", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("good-bottom", "bas", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("good-shoes", "chaussures", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] })
+  ];
+  const blocked = [
+    item("deleted", "haut", { deleted: true }),
+    item("dirty", "haut", { dirty: true }),
+    item("stored", "bas", { stored: true }),
+    item("repair", "chaussures", { repair: true }),
+    item("wish", "robe", { wish: true })
+  ];
+  const result = suggest(
+    { items: [...good, ...blocked], feedback: {}, clash: {} },
+    ctx({ season: "ete", w: { morning: 22, afternoon: 24, rain: false, snow: false, wind: 0 }, restDays: 0 }),
+    []
+  );
+  assert.ok(result, "a complete clean outfit should be available");
+  assert.deepEqual(new Set(result.pieces.map(p => p.id)), new Set(good.map(p => p.id)));
+});
+
+test("suggest keeps home-only clothes out of outdoor outfits", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const items = [
+    item("outside-top", "haut"),
+    item("outside-bottom", "bas"),
+    item("outside-shoes", "chaussures"),
+    item("home-only-top", "haut", { occ: ["maison"] }),
+    item("home-only-bottom", "bas", { occ: ["maison"] })
+  ];
+  const result = suggest(
+    { items, feedback: {}, clash: {} },
+    ctx({ season: "hiver", occ: "quotidien", w: { morning: 20, afternoon: 22, rain: false, snow: false, wind: 0 }, restDays: 0 }),
+    []
+  );
+  assert.ok(result);
+  assert.ok(result.pieces.every(p => !p.id.startsWith("home-only")));
+});
+
+
+test("suggestMany returns distinct outfit combinations when enough alternatives exist", async () => {
+  const { suggestMany } = await import("../js/engine.js");
+  const items = [
+    item("top-a", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("top-b", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("top-c", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("bottom-a", "bas", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("bottom-b", "bas", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("shoes-a", "chaussures", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("shoes-b", "chaussures", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] })
+  ];
+  const results = suggestMany(
+    { items, feedback: {}, clash: {} },
+    ctx({ season: "ete", w: { morning: 22, afternoon: 24, rain: false, snow: false, wind: 0 }, restDays: 0 }),
+    5
+  );
+  const keys = results.map(result => result.key);
+  assert.equal(results.length, 5);
+  assert.equal(new Set(keys).size, 5);
+});
+
+
+test("stylist explains learned pair preferences and flags a previously declined piece", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const top = item("top", "haut");
+  const bottom = item("bottom", "bas");
+  const shoes = item("shoes", "chaussures");
+  const result = suggest(
+    {
+      items: [top, bottom, shoes],
+      feedback: {
+        "top|bottom|past-look-a": { v: 1 },
+        "top|bottom|past-look-b": { v: 1 },
+        "bottom|shoes|past-look-c": { v: -1, piece: "bottom" },
+        "bottom|shoes|past-look-d": { v: -1, piece: "bottom" }
+      },
+      clash: {}
+    },
+    ctx(),
+    [],
+    { evaluate: [[top, bottom, shoes]] }
+  );
+  assert.ok(result[0].reasons.some(reason => reason.includes("association que tu as appréciée")));
+  assert.ok(result[0].reasons.some(reason => reason.includes("association moins appréciée")));
+  assert.ok(result[0].reasons.some(reason => reason.includes("faute d'alternative") && reason.includes("bottom")));
+});
