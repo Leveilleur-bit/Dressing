@@ -1991,7 +1991,7 @@ function onStatus(state, msg) {
   el.classList.toggle("bad", state === "auth" || state === "notfound" || state === "error" || state === "storage");
   const text = {
     ok: "", saving: "Enregistrement…",
-    storage: "Espace de stockage insuffisant : la sauvegarde locale a échoué" + (msg ? " (" + msg + ")" : "") + ". Garde l'application ouverte jusqu'à la confirmation de la synchronisation GitHub.";
+    storage: "Espace de stockage insuffisant : la sauvegarde locale a échoué" + (msg ? " (" + msg + ")" : "") + ". Garde l'application ouverte jusqu'à la confirmation de la synchronisation GitHub.",
     offline: "Hors connexion. Tes changements sont gardés sur ce téléphone et partiront dès que le réseau revient.",
     auth: "GitHub refuse le jeton. Il a peut-être expiré : crée-en un nouveau et mets-le dans Réglages.",
     notfound: "Dépôt introuvable avec ce jeton. Vérifie son nom dans Réglages et que le jeton y a accès.",
