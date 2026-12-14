@@ -145,10 +145,8 @@ export class Sync {
         this.status("error", "Le dressing change sur plusieurs appareils. Les modifications restent en attente ; réessaie dans un instant.");
       }
     } catch (e) {
-      if (e instanceof GitHubError && e.status === 0) {
-        if (this.pending && !this.localSaved) this.status("storage");
-        else this.status("offline");
-      }
+      if (this.pending && !this.localSaved) this.status("storage", e.message);
+      else if (e instanceof GitHubError && e.status === 0) this.status("offline");
       else if (e instanceof GitHubError && (e.status === 401 || e.status === 403)) this.status("auth", e.message);
       else if (e instanceof GitHubError && e.status === 404) this.status("notfound");
       else this.status("error", e.message);
