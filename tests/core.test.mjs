@@ -15,6 +15,25 @@ const item = (id, cat, extra = {}) => ({
   seasons: ["automne", "hiver"], occ: ["quotidien"], ...extra
 });
 
+
+test("formatStylistChoices turns selected and rejected looks into readable learning signals", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = [
+    item("silk-shirt", "haut", { name: "Chemise en soie" }),
+    item("wide-trousers", "bas", { name: "Pantalon large" }),
+    item("hoodie", "haut", { name: "Sweat à capuche" }),
+    item("jeans", "bas", { name: "Jean brut" })
+  ];
+  const lines = formatStylistChoices([
+    { key: "silk-shirt|wide-trousers", angle: "La plus osée", rejected: [["hoodie", "jeans"]] },
+    { key: "missing-id", angle: "La sûre", rejected: [] }
+  ], items);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Chemise en soie \+ Pantalon large/);
+  assert.match(lines[0], /préférée à : Sweat à capuche \+ Jean brut/);
+  assert.match(lines[0], /la plus osée/);
+});
+
 test("seasonOf uses weather-season boundaries", () => {
   assert.equal(seasonOf("2026-02-28"), "hiver");
   assert.equal(seasonOf("2026-03-01"), "printemps");
