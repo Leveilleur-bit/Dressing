@@ -4,6 +4,43 @@ import { COLORS, CATS, OCCS, SEASONS, ACC_TYPES } from "./catalog.js";
 import { STYLES, STYLE_TAGS, MATERIALS } from "./styles.js";
 import { daysBetween } from "./engine.js";
 
+/** Convertit l'historique des choix de la personne en comparaisons lisibles pour le prompt. */
+export function formatStylistChoices(history = [], items = []) {
+  const safeHistory = Array.isArray(history) ? history.filter((choice) => choice && typeof choice === "object").slice(-8).reverse() : [];
+  const safeItems = Array.isArray(items) ? items.filter((item) => item && typeof item.id === "string" && typeof item.name === "string") : [];
+  const byId = new Map(safeItems.map((item) => [item.id, item]));
+  const clean = (value, max = 80) => typeof value === "string" ? value.replace(/\\r?\\n/g, " ").trim().slice(0, max) : "";
+  const names = (ids) => (Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string")
+    .map((id) => byId.get(id)).filter(Boolean).map((item) => clean(item.name)).filter(Boolean);
+  return safeHistory.map((choice) => {
+    const key = Array.isArray(choice.key) ? choice.key.join("|") : clean(choice.key, 500);
+    const selected = names(key.split("|"));
+    if (!selected.length) return "";
+    const rejected = (Array.isArray(choice.rejected) ? choice.rejected : [])
+      .map((ids) => names(ids).join(" + ")).filter(Boolean);
+    const legacy = Array.isArray(choice.over) ? choice.over.map((value) => clean(value, 50).toLowerCase()).filter(Boolean) : [];
+    const alternatives = rejected.length ? rejected.join(" / ") : legacy.join(" / ");
+    const context = choice.context && typeof choice.context === "object" ? choice.context : {};
+    const contextParts = [
+      clean(context.occ) ? "occasion " + clean(context.occ, 50) : "",
+      clean(context.season) ? "saison " + clean(context.season, 30) : "",
+      clean(context.mood) ? "envie " + clean(context.mood, 50) : "",
+      Array.isArray(context.styles) && context.styles.length ? "styles " + context.styles.map((style) => clean(style, 30)).filter(Boolean).slice(0, 4).join("/") : "",
+      clean(context.styleForce) ? "intensité " + clean(context.styleForce, 20) : "",
+      Number.isFinite(context.morning) ? "matin " + Math.round(context.morning) + "°" : "",
+      Number.isFinite(context.afternoon) ? "après-midi " + Math.round(context.afternoon) + "°" : "",
+      context.rain ? "pluie" : "",
+      context.snow ? "neige" : "",
+      Number.isFinite(context.wind) && context.wind >= 30 ? "vent " + Math.round(context.wind) + " km/h" : "",
+      context.liveWeather === false ? "météo renseignée manuellement" : "",
+      context.important ? "journée importante" : ""
+    ].filter(Boolean);
+    return "Choisie : " + selected.join(" + ") + " (" + (clean(choice.angle, 50).toLowerCase() || "proposition") + ")" +
+      (alternatives ? " ; préférée à : " + alternatives : "") +
+      (contextParts.length ? " ; contexte : " + contextParts.join(", ") : "");
+  }).filter(Boolean);
+}
+
 export const AI_MODEL = "claude-sonnet-5-5";
 
 export class AiError extends Error {
@@ -188,7 +225,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     liked.length ? "Tenues aimées :\n" + liked.slice(0, 12).map((l) => "- " + l).join("\n") : "",
     disliked.length ? "Tenues refusées, avec la raison quand elle est connue (à ne pas reproposer) :\n" + disliked.slice(0, 12).map((l) => "- " + l).join("\n") : "",
     clashes.length ? "Associations à NE JAMAIS proposer (la personne les trouve mal assorties) :\n" + clashes.map((l) => "- " + l).join("\n") : "",
-    choices.length ? "Ses choix parmi tes propositions précédentes (ce qu'elle préfère vraiment) :\n" + choices.map((l) => "- " + l).join("\n") : "",
+    choices.length ? "Ses choix parmi tes propositions précédentes (ce qu'elle préfère vraiment). Compare les pièces et les silhouettes retenues aux alternatives. Repère les préférences concrètes (couleurs, coupes, proportions, matières, niveau d'habillé). Une préférence répétée dans plusieurs choix est un signal fort ; un choix isolé est une piste à tester, pas une règle. Si les choix divergent, cherche ce qui dépend du contexte (météo, occasion, humeur) au lieu de conclure à une contradiction. Réutilise les préférences sans reproduire systématiquement le même look :\n" + choices.map((l) => "- " + l).join("\n") : "",
     lessons.length ? "Raisons de refus qui reviennent, à corriger en priorité : " + lessons.join(", ") + "." : "",
     noPieces.length ? "Pièces que la personne n'aime pas porter (à éviter sauf si indispensable) : " + noPieces.join(", ") + "." : "",
     current ? `L'appli proposait déjà : ${current}. Propose autre chose si tu peux faire mieux, sinon améliore-la.` : "",
