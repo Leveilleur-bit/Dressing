@@ -22,7 +22,11 @@ export function formatStylistChoices(history = [], items = []) {
       Array.isArray(context.styles) && context.styles.length ? "styles " + context.styles.join("/") : "",
       context.styleForce ? "intensité " + context.styleForce : "",
       Number.isFinite(context.morning) ? "matin " + Math.round(context.morning) + "°" : "",
+      Number.isFinite(context.afternoon) ? "après-midi " + Math.round(context.afternoon) + "°" : "",
       context.rain ? "pluie" : "",
+      context.snow ? "neige" : "",
+      Number.isFinite(context.wind) && context.wind >= 30 ? "vent " + Math.round(context.wind) + " km/h" : "",
+      context.liveWeather === false ? "météo renseignée manuellement" : "",
       context.important ? "journée importante" : ""
     ].filter(Boolean);
     return "Choisie : " + selected.join(" + ") + " (" + String(choice.angle || "proposition").toLowerCase() + ")" +
