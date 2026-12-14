@@ -82,3 +82,79 @@ test("checkOutfit flags open cardigan without a base layer and duplicate outerwe
   assert.ok(issues.some(x => x.includes("porté sans rien dessous")));
   assert.ok(issues.some(x => x.includes("veste et manteau ensemble")));
 });
+
+
+test("Sync retries a GitHub write conflict and then confirms the save", async () => {
+  const { Sync } = await import("../js/store.js");
+  const { GitHubError } = await import("../js/github.js");
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key)
+  };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  let reads = 0, writes = 0;
+  const repo = {
+    async getJson() { reads++; return { data: emptyDoc(), sha: "remote-sha" }; },
+    async putJson() {
+      writes++;
+      if (writes === 1) throw new GitHubError(409, "concurrent update");
+      return "saved-sha";
+    }
+  };
+  const statuses = [];
+  const sync = new Sync({ id: "test-profile" }, {
+    repo, onData() {}, onStatus: (state, message) => statuses.push({ state, message })
+  });
+  sync.doc.items.push(item("local-piece", "haut"));
+  sync.pending = true;
+  sync.localSaved = true;
+  try {
+    await sync.sync();
+    assert.equal(reads, 2);
+    assert.equal(writes, 2);
+    assert.equal(sync.pending, false);
+    assert.equal(sync.sha, "saved-sha");
+    assert.equal(statuses.at(-1).state, "ok");
+  } finally {
+    sync.destroy();
+    delete globalThis.window;
+    delete globalThis.localStorage;
+  }
+});
+
+test("Sync leaves changes pending after four consecutive write conflicts", async () => {
+  const { Sync } = await import("../js/store.js");
+  const { GitHubError } = await import("../js/github.js");
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key)
+  };
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  let reads = 0, writes = 0;
+  const repo = {
+    async getJson() { reads++; return { data: emptyDoc(), sha: "remote-sha" }; },
+    async putJson() { writes++; throw new GitHubError(409, "concurrent update"); }
+  };
+  const statuses = [];
+  const sync = new Sync({ id: "test-profile" }, {
+    repo, onData() {}, onStatus: (state, message) => statuses.push({ state, message })
+  });
+  sync.doc.items.push(item("local-piece", "haut"));
+  sync.pending = true;
+  sync.localSaved = true;
+  try {
+    await sync.sync();
+    assert.equal(reads, 4);
+    assert.equal(writes, 4);
+    assert.equal(sync.pending, true);
+    assert.equal(statuses.at(-1).state, "error");
+  } finally {
+    sync.destroy();
+    delete globalThis.window;
+    delete globalThis.localStorage;
+  }
+});
