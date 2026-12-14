@@ -101,6 +101,7 @@ export class Sync {
     if (this.busy) { this.again = true; return; }
     this.busy = true;
     try {
+      let completed = false;
       for (let attempt = 0; attempt < 4; attempt++) {
         const remote = await this.repo.getJson(FILE);
         const merged = merge(this.pending ? this.doc : null, remote.data) || this.doc;
@@ -109,11 +110,13 @@ export class Sync {
         if (!this.pending && remote.data) {
           this.doc = merge(null, remote.data); this.sha = remote.sha;
           this.persist(); this.onData(this.doc); this.status("ok");
+          completed = true;
           break;
         }
         if (remote.data && JSON.stringify(merged) === remoteStr) {
           this.doc = merged; this.sha = remote.sha; this.pending = false;
           this.persist(); this.onData(this.doc); this.status("ok");
+          completed = true;
           break;
         }
         try {
@@ -122,11 +125,17 @@ export class Sync {
           if (this.rev === rev) { this.doc = merged; this.pending = false; this.status("ok"); }
           else { this.doc = merge(this.doc, merged); this.again = true; } // modifié pendant l'envoi : on renverra
           this.persist(); this.onData(this.doc);
+          completed = true;
           break;
         } catch (e) {
           if ((e.status === 409 || e.status === 422) && attempt < 3) continue; // modifié ailleurs entre-temps : on refusionne
           throw e;
         }
+      }
+      if (!completed) {
+        this.pending = true;
+        this.persist();
+        this.status("error", "Le dressing change sur plusieurs appareils. Les modifications restent en attente ; réessaie dans un instant.");
       }
     } catch (e) {
       if (e instanceof GitHubError && e.status === 0) this.status("offline");
