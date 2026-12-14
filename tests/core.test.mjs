@@ -34,6 +34,20 @@ test("formatStylistChoices turns selected and rejected looks into readable learn
   assert.match(lines[0], /la plus osée/);
 });
 
+test("formatStylistChoices safely ignores malformed legacy entries", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = [item("coat", "manteau", { name: "Manteau camel" })];
+  const lines = formatStylistChoices([
+    null,
+    "ancienne entrée",
+    { key: "coat", angle: 42, rejected: "not-an-array", over: "not-an-array", context: null },
+    { key: "unknown-id", rejected: [["coat"]] }
+  ], items);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Manteau camel/);
+  assert.match(lines[0], /proposition/);
+});
+
 test("formatStylistChoices preserves the context in which a look was chosen", async () => {
   const { formatStylistChoices } = await import("../js/ai.js");
   const items = [item("coat", "manteau", { name: "Manteau camel" })];
