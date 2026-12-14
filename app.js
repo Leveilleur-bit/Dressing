@@ -7,7 +7,7 @@ import { Repo, parseRepo } from "./js/github.js";
 import { fetchTwoDays, fetchRange, searchCity, locate } from "./js/weather.js";
 import { initCamera, takePhoto, takePhotos, cameraSupported, resizeFile } from "./js/camera.js";
 import { STYLES, STYLE_TAGS, MATERIALS } from "./js/styles.js";
-import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot, readAiLog, tagWardrobe } from "./js/ai.js";
+import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot, readAiLog, tagWardrobe, formatStylistChoices } from "./js/ai.js";
 import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
@@ -885,13 +885,7 @@ async function askAi() {
     const k = h.items.slice().sort().join("|"); wornCount.set(k, (wornCount.get(k) || 0) + 1);
   }
   const worn = [...wornCount].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => { const t = names(k); return t ? t + (n > 1 ? " (" + n + " fois)" : "") : ""; }).filter(Boolean);
-  const choices = (data().aiChoices || []).slice(-8).reverse().map((x) => {
-    const n = names(x.key);
-    if (!n) return "";
-    const rejected = (x.rejected || []).map((ids) => ids.map((id) => byId.get(id)).filter(Boolean).map((i) => i.name).join(" + ")).filter(Boolean);
-    return "Choisie : " + n + " (" + String(x.angle || "proposition").toLowerCase() + ")" +
-      (rejected.length ? " ; préférée à ces alternatives : " + rejected.join(" / ") : x.over && x.over.length ? " ; préférée à : " + x.over.join(" / ").toLowerCase() : "");
-  }).filter(Boolean);
+  const choices = formatStylistChoices(data().aiChoices || [], allItems);
   const clashes = Object.entries(data().clash || {}).filter(([, v]) => v && !v.deleted).map(([k]) => k.split("|").map((id) => byId.get(id))).filter(([a, b]) => a && b).map(([a, b]) => a.name + " + " + b.name);
   const composed = liveOutfits().filter((o) => o.source === "moi").slice(0, 8).map((o) => o.ids.map((id) => byId.get(id)).filter(Boolean).map((i) => i.name).join(" + ")).filter(Boolean);
   try {
