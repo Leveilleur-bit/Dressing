@@ -268,3 +268,17 @@ test("style scoring rewards a coherent aesthetic across several garment categori
   assert.ok(coherentScore.score > mixedScore.score);
   assert.ok(coherentScore.reasons.some(reason => reason.includes("Allure Rock cohérente")));
 });
+
+
+test("strong style preference has more influence on the stylist score than a light preference", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const outfit = [
+    item("rock-top", "haut", { name: "T-shirt noir", color: "noir", styles: ["rock"], material: "coton" }),
+    item("rock-bottom", "bas", { name: "Jean slim", color: "denim", styles: ["rock"], material: "jean" }),
+    item("rock-shoes", "chaussures", { name: "Boots cuir", color: "noir", styles: ["rock"], material: "cuir" })
+  ];
+  const data = { items: outfit, feedback: {}, clash: {} };
+  const light = suggest(data, ctx({ styles: ["rock"], styleForce: "leger" }), [], { evaluate: [outfit] })[0];
+  const strong = suggest(data, ctx({ styles: ["rock"], styleForce: "fort" }), [], { evaluate: [outfit] })[0];
+  assert.ok(strong.score > light.score);
+});
