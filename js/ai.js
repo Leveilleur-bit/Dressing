@@ -188,7 +188,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     liked.length ? "Tenues aimées :\n" + liked.slice(0, 12).map((l) => "- " + l).join("\n") : "",
     disliked.length ? "Tenues refusées, avec la raison quand elle est connue (à ne pas reproposer) :\n" + disliked.slice(0, 12).map((l) => "- " + l).join("\n") : "",
     clashes.length ? "Associations à NE JAMAIS proposer (la personne les trouve mal assorties) :\n" + clashes.map((l) => "- " + l).join("\n") : "",
-    choices.length ? "Ses choix parmi tes propositions précédentes (ce qu'elle préfère vraiment) :\n" + choices.map((l) => "- " + l).join("\n") : "",
+    choices.length ? "Ses choix parmi tes propositions précédentes (ce qu'elle préfère vraiment). Quand une tenue est indiquée comme choisie face à des alternatives précises, compare les pièces et la silhouette des deux : c'est un signal de goût plus fort qu'une simple préférence déclarée. Repère ce qui distingue la tenue retenue (couleurs, coupes, proportions, matières, niveau d'habillé) et réutilise ces préférences sans reproduire systématiquement le même look :\n" + choices.map((l) => "- " + l).join("\n") : "",
     lessons.length ? "Raisons de refus qui reviennent, à corriger en priorité : " + lessons.join(", ") + "." : "",
     noPieces.length ? "Pièces que la personne n'aime pas porter (à éviter sauf si indispensable) : " + noPieces.join(", ") + "." : "",
     current ? `L'appli proposait déjà : ${current}. Propose autre chose si tu peux faire mieux, sinon améliore-la.` : "",
