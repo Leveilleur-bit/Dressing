@@ -158,3 +158,45 @@ test("Sync leaves changes pending after four consecutive write conflicts", async
     delete globalThis.localStorage;
   }
 });
+
+
+test("suggest never recommends deleted, dirty, stored, repair or wish-list pieces", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const good = [
+    item("good-top", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("good-bottom", "bas", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("good-shoes", "chaussures", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] })
+  ];
+  const blocked = [
+    item("deleted", "haut", { deleted: true }),
+    item("dirty", "haut", { dirty: true }),
+    item("stored", "bas", { stored: true }),
+    item("repair", "chaussures", { repair: true }),
+    item("wish", "robe", { wish: true })
+  ];
+  const result = suggest(
+    { items: [...good, ...blocked], feedback: {}, clash: {} },
+    ctx({ season: "ete", w: { morning: 22, afternoon: 24, rain: false, snow: false, wind: 0 }, restDays: 0 }),
+    []
+  );
+  assert.ok(result, "a complete clean outfit should be available");
+  assert.deepEqual(new Set(result.pieces.map(p => p.id)), new Set(good.map(p => p.id)));
+});
+
+test("suggest keeps home-only clothes out of outdoor outfits", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const items = [
+    item("outside-top", "haut"),
+    item("outside-bottom", "bas"),
+    item("outside-shoes", "chaussures"),
+    item("home-only-top", "haut", { occ: ["maison"] }),
+    item("home-only-bottom", "bas", { occ: ["maison"] })
+  ];
+  const result = suggest(
+    { items, feedback: {}, clash: {} },
+    ctx({ season: "hiver", occ: "quotidien", w: { morning: 20, afternoon: 22, rain: false, snow: false, wind: 0 }, restDays: 0 }),
+    []
+  );
+  assert.ok(result);
+  assert.ok(result.pieces.every(p => !p.id.startsWith("home-only")));
+});
