@@ -263,6 +263,8 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
     s += st.score * ({ leger: 0.6, equilibre: 1.3, fort: 3.2 }[ctx.styleForce] || 1.3);
 
     if (liked.has(key)) s += 3;
+    // Une combinaison exacte déjà proposée récemment perd progressivement la priorité.
+    if (opts.recentCombos && opts.recentCombos.has(key)) s -= Math.min(7, opts.recentCombos.get(key) * 2.2);
     for (let a = 0; a < pieces.length; a++) for (let b = a + 1; b < pieces.length; b++) {
       const x = pieces[a].id, y = pieces[b].id;
       const ps = pairScore.get(x < y ? x + "|" + y : y + "|" + x);

@@ -354,6 +354,21 @@ test("strong style preference has more influence on the stylist score than a lig
 });
 
 
+test("recently proposed exact combinations receive a variety penalty", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const outfit = [
+    item("recent-top", "haut"),
+    item("recent-bottom", "bas"),
+    item("recent-shoes", "chaussures")
+  ];
+  const data = { items: outfit, feedback: {}, clash: {} };
+  const key = comboKey(outfit);
+  const baseline = suggest(data, ctx({ restDays: 0 }), [], { evaluate: [outfit] })[0];
+  const repeated = suggest(data, ctx({ restDays: 0 }), [], { evaluate: [outfit], recentCombos: new Map([[key, 1]]) })[0];
+  assert.equal(repeated.key, baseline.key);
+  assert.ok(repeated.score < baseline.score);
+});
+
 test("strong style preference keeps several distinct outfit alternatives", async () => {
   const { suggestMany } = await import("../js/engine.js");
   const items = [

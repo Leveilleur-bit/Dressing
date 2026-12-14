@@ -749,6 +749,22 @@ function recentlyShown(c) {
   return m;
 }
 
+// Compte les combinaisons portées ou proposées les 7 derniers jours, sans inclure le jour courant.
+function recentlyShownCombos(c) {
+  const counts = new Map();
+  const picks = data().picks || {};
+  const byId = new Map(liveItems().map((item) => [item.id, item]));
+  for (let d = 1; d <= 7; d++) {
+    const pick = picks[addDays(c.day, -d)];
+    if (!pick || pick.deleted || !Array.isArray(pick.ids)) continue;
+    const ids = pick.ids.map((id) => byId.get(id)).filter((item) => item && item.cat !== "accessoire").map((item) => item.id).sort();
+    if (!ids.length) continue;
+    const key = ids.join("|");
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return counts;
+}
+
 function newSuggestion(reset) {
   let c = context();
   const k = ctxKey(c);
@@ -772,7 +788,7 @@ function newSuggestion(reset) {
     if (wk) { current = wk; seen.push(wk.key); renderOutfit(); savePick(c); return; }
   }
   const items = liveItems();
-  current = suggest({ items, feedback: data().feedback, clash: data().clash }, c, seen, { shown: recentlyShown(c) });
+  current = suggest({ items, feedback: data().feedback, clash: data().clash }, c, seen, { shown: recentlyShown(c), recentCombos: recentlyShownCombos(c) });
   if (current) { seen.push(current.key); if (seen.length > 10) seen.shift(); savePick(c); }
   renderOutfit();
 }
@@ -811,8 +827,8 @@ function restoreFor(c) {
     const ps = usable(p.ids, false);
     if (ps) return { key: comboKey(ps.filter((x) => x.cat !== "accessoire")), pieces: ps, reasons: p.reasons || [], tip: p.tip || "", title: p.title || "", ai: !!p.ai, week: !!p.week };
   }
-  // 3. la tenue proposée plus tôt pour ce jour, si l'occasion et l'envie n'ont pas changé
-  if (p && !p.deleted && p.occ === c.occ && (p.mood || "") === (c.mood || "") && (!p.wsig || p.wsig === wsig(c))) {
+  // 3. la tenue proposée plus tôt pour ce jour : elle reste stable même si la météo évolue légèrement
+  if (p && !p.deleted && p.occ === c.occ && (p.mood || "") === (c.mood || "")) {
     const ps = usable(p.ids, false);
     if (ps && !incomplete(ps, c)) return { key: comboKey(ps.filter((x) => x.cat !== "accessoire")), pieces: ps, reasons: p.reasons || [], tip: p.tip || "", title: p.title || "", ai: !!p.ai, week: !!p.week };
   }
