@@ -278,7 +278,13 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
   const cands = fresh.length ? fresh : ranked;
   // on varie entre des tenues presque aussi bonnes que la meilleure, les meilleures ayant plus de chances
   const styleTolerance = ({ leger: 3.5, equilibre: 2.5, fort: 1.2 }[ctx.styleForce] ?? 2.5);
-  const pool = cands.slice(0, 6).filter((c) => c.score >= cands[0].score - styleTolerance);
+  const shortlist = cands.slice(0, 6);
+  const withinStyle = shortlist.filter((c) => c.score >= cands[0].score - styleTolerance);
+  // Même avec un style très marqué, garder quelques alternatives évite de figer la styliste sur un seul look.
+  // Les meilleures restent favorisées par les poids, mais la variété n'est pas sacrifiée.
+  const pool = withinStyle.length >= Math.min(3, shortlist.length)
+    ? withinStyle
+    : shortlist.slice(0, Math.min(3, shortlist.length));
   const weights = pool.map((c) => Math.exp((c.score - cands[0].score) / 1.2));
   let r = Math.random() * weights.reduce((a, b) => a + b, 0), chosen = pool[0];
   for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { chosen = pool[i]; break; } }
