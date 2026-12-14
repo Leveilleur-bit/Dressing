@@ -593,7 +593,7 @@ function defaultManual() {
   const m = new Date().getMonth();
   return [11, 0, 1].includes(m) ? "froid" : [5, 6, 7].includes(m) ? "chaud" : [4, 8].includes(m) ? "doux" : "frais";
 }
-const ctxKey = (c) => [c.day, c.occ, c.mood, c.important, Math.round(c.w.morning), Math.round(c.w.afternoon), c.w.rain, c.restDays, c.styles.join("+")].join("/");
+const ctxKey = (c) => [c.day, c.occ, c.mood, c.important, Math.round(c.w.morning), Math.round(c.w.afternoon), c.w.rain, c.w.snow, c.w.wind, c.restDays, c.styles.join("+"), c.styleForce].join("/");
 
 // ---------------- AUJOURD'HUI ----------------
 function renderWeather() {
