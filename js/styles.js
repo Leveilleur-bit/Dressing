@@ -265,19 +265,34 @@ export function styleScore(pieces, styleIds, COLORS) {
   let total = 0; const reasons = []; const touch = []; let touchColor = "";
   for (const p of profiles) {
     let s = 0;
+    const support = new Set(), supportCats = new Set(), conflicts = new Set();
     const own = pieces.filter((it) => brandMatches(it.brand, p));
-    if (own.length) { s += 2.2 * own.length; reasons.push(own.length > 1 ? `${own.length} pièces ${p.name}, dans ton style.` : `${own[0].name} : pièce ${p.name}, dans ton style.`); }
+    if (own.length) {
+      s += 2.2 * own.length;
+      own.forEach((it) => { support.add(it.id); supportCats.add(it.cat); });
+      reasons.push(own.length > 1 ? `${own.length} pièces ${p.name}, dans ton style.` : `${own[0].name} : pièce ${p.name}, dans ton style.`);
+    }
     for (const it of pieces) {
       const name = norm(it.name);
-      if (p.colors.love.includes(it.color) || (p.colors.accent || []).includes(it.color)) s += 0.6;
-      if (p.colors.avoid.includes(it.color)) s -= 1.4;
+      let evidence = 0;
+      if (p.colors.love.includes(it.color) || (p.colors.accent || []).includes(it.color)) { s += 0.6; evidence += 0.6; }
+      if (p.colors.avoid.includes(it.color)) { s -= 1.4; evidence -= 1.4; }
       const tags = it.styles || [];
-      if (tags.some((t) => p.tags.love.includes(t))) s += 0.9;
-      if (tags.some((t) => p.tags.avoid.includes(t))) s -= 1.6;
-      if (it.material && p.materials.includes(it.material)) s += 0.5;
-      if (hasWord(name, p.words.love)) s += 1;
-      if (hasWord(name, p.words.avoid)) s -= 1.8;
+      if (tags.some((t) => p.tags.love.includes(t))) { s += 0.9; evidence += 0.9; }
+      if (tags.some((t) => p.tags.avoid.includes(t))) { s -= 1.6; evidence -= 1.6; }
+      if (it.material && p.materials.includes(it.material)) { s += 0.5; evidence += 0.5; }
+      if (hasWord(name, p.words.love)) { s += 1; evidence += 1; }
+      if (hasWord(name, p.words.avoid)) { s -= 1.8; evidence -= 1.8; }
+      if (evidence >= 0.9) { support.add(it.id); supportCats.add(it.cat); }
+      if (evidence <= -0.9) conflicts.add(it.id);
     }
+    // Un style doit se lire dans la silhouette entière, pas seulement dans une pièce isolée.
+    // La cohérence multi-catégories valorise les tenues où plusieurs éléments racontent la même esthétique.
+    if (support.size >= 2 && supportCats.size >= 2) s += 1.8;
+    if (support.size >= 3 && supportCats.size >= 3) s += 1.2;
+    // Une pièce franchement contradictoire dilue visuellement le style choisi.
+    if (conflicts.size) s -= Math.min(3, conflicts.size) * 0.8;
+
     const accents = new Set(pieces.map((it) => it.color).filter((c) => COLORS[c] && !COLORS[c][2]));
     if (accents.size > p.maxAccents) s -= 1.5 * (accents.size - p.maxAccents);
     if (p.colors.accent && pieces.some((it) => p.colors.accent.includes(it.color)) && accents.size === 1) {
@@ -300,6 +315,9 @@ export function styleScore(pieces, styleIds, COLORS) {
         return !!hit;
       });
       if (ok) { s += 3; reasons.push(`Association signature ${p.name} : ${c.label}.`); }
+    }
+    if (support.size >= 2 && supportCats.size >= 2) {
+      reasons.push(`Allure ${p.name} cohérente : ${support.size} pièces dans ${supportCats.size} catégories.`);
     }
     total += s;
   }
