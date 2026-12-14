@@ -25,7 +25,7 @@ export function formatStylistChoices(history = [], items = []) {
       clean(context.occ) ? "occasion " + clean(context.occ, 50) : "",
       clean(context.season) ? "saison " + clean(context.season, 30) : "",
       clean(context.mood) ? "envie " + clean(context.mood, 50) : "",
-      Array.isArray(context.styles) ? context.styles.map((style) => clean(style, 30)).filter(Boolean).slice(0, 4).join("/") : "",
+      Array.isArray(context.styles) && context.styles.length ? "styles " + context.styles.map((style) => clean(style, 30)).filter(Boolean).slice(0, 4).join("/") : "",
       clean(context.styleForce) ? "intensité " + clean(context.styleForce, 20) : "",
       Number.isFinite(context.morning) ? "matin " + Math.round(context.morning) + "°" : "",
       Number.isFinite(context.afternoon) ? "après-midi " + Math.round(context.afternoon) + "°" : "",
