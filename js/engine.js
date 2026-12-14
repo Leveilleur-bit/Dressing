@@ -401,8 +401,8 @@ function explain(c, ctx, info) {
     const x = c.pieces[a], y = c.pieces[b];
     const key = x.id < y.id ? x.id + "|" + y.id : y.id + "|" + x.id;
     const score = info.pairScore.get(key) || 0;
-    if (score >= 2.4) learnedPairs.push({ score, text: x.name + " avec " + y.name + " : une association que tu as appréciée." });
-    else if (score <= -2.4) learnedPairs.push({ score, text: x.name + " avec " + y.name + " : une association moins appréciée auparavant." });
+    if (score >= 1.2) learnedPairs.push({ score, text: x.name + " avec " + y.name + " : une association que tu as appréciée." });
+    else if (score <= -1.2) learnedPairs.push({ score, text: x.name + " avec " + y.name + " : une association moins appréciée auparavant." });
   }
   learnedPairs.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
   if (learnedPairs.length) out.push(learnedPairs[0].text);
