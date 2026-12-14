@@ -150,7 +150,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     "- 1re « La sûre » : la plus juste et la plus facile pour ce jour ;",
     "- 2e « La plus osée » : plus de caractère (une couleur, une association inattendue, un niveau d'habillé différent), toujours dans les règles d'harmonie ;",
     "- 3e « La redécouverte » : construite autour d'une pièce peu ou pas portée depuis longtemps.",
-    "Les trois tenues ne doivent pas partager plus de deux pièces principales.",
+    "DIVERSITÉ OBLIGATOIRE : les trois tenues ne doivent pas partager plus de deux pièces principales (haut, bas, robe, chaussures, veste ou manteau ; les accessoires ne comptent pas). Évite de simplement changer un accessoire ou une couleur : chaque proposition doit avoir une silhouette ou une association réellement différente. Si le dressing le permet, varie aussi le niveau d'habillé.",
     "Une tenue = un haut et un bas, ou une robe ; des chaussures s'il y en a ; une seule couche extérieure (veste OU manteau) si la météo le demande : manteau quand il fait froid, veste quand c'est doux. Tu peux superposer deux hauts : une sous-couche sous une couche intermédiaire.",
     "Jamais de short, bermuda ou jupe courte quand il fait moins de 16° le matin, même pour rester à la maison.",
     "SUPERPOSITIONS (layering) :",
@@ -159,7 +159,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     "- Jamais deux couches intermédiaires (deux pulls) ni deux sous-couches ensemble ; la sous-couche est plus fine que ce qu'elle a par-dessus.",
     "- Quand une sous-couche dépasse (col, bas, poignets), elle compte dans les 3 couleurs : choisis-la neutre ou dans la même famille.",
     "Ajoute un à trois accessoires listés (sac, écharpe, bonnet, ceinture, bijou…) quand ils complètent bien la tenue ou que le froid les demande.",
-    "Respecte la météo, l'occasion, la saison et évite les pièces portées ces derniers jours.",
+    "Respecte strictement la météo, l'occasion et la saison. Une pièce dont la liste « occasions » est renseignée ne doit être utilisée que si elle contient l'occasion du jour ; si aucune combinaison complète n'est possible, choisis le compromis le plus proche et signale clairement la limite. Évite les pièces portées ces derniers jours et ne réutilise pas une tenue déjà portée ou refusée à l'identique.",
     "RÈGLES D'HARMONIE, à respecter strictement :",
     "- 3 couleurs au maximum dans toute la tenue, neutres compris (noir, blanc, gris, beige, marine, marron, denim…), dont UNE seule couleur vive.",
     "- Les chaussures et le sac s'accordent avec le reste : pas une nouvelle couleur juste pour eux.",
@@ -172,6 +172,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
        fort: "PRIORITÉ AU STYLE : chacune des trois tenues doit être immédiatement identifiable comme fidèle aux styles et créatrices aimés. Cherche au moins deux indices concordants dans des pièces différentes (coupe, couleur, matière, détail ou association signature), sans inventer de vêtement. Si plusieurs styles sont sélectionnés, respecte chacun sans les mélanger artificiellement dans une même tenue : propose une interprétation cohérente. Le style passe après la météo et les règles de sécurité vestimentaire. Explique les indices précis.",
        equilibre: "Le style doit être lisible dans chaque tenue grâce à au moins deux indices concordants quand le dressing le permet (coupe, couleur, matière, détail ou association signature). Si plusieurs styles sont sélectionnés, privilégie une interprétation cohérente plutôt qu'un mélange forcé. Explique les indices précis." })[ctx.styleForce] || "Le style doit être lisible dans chaque tenue grâce à des indices concrets du dressing. Explique lesquels sans inventer de pièce.",
     "Les tenues réellement portées, composées à la main et aimées montrent le goût réel de la personne : reprends leurs associations de couleurs, de formes et de niveau d'habillé, sans les copier telles quelles. Tiens compte des raisons de refus.",
+    "JUSTIFICATION DE STYLISTE : chaque raison doit être concrète et vérifiable dans le dressing ou le contexte du jour (ex. contraste précis, matière, coupe, rappel de couleur, chaleur adaptée, pièce longtemps délaissée). Évite les compliments vagues comme « très joli » ou « parfait ». N'invente jamais une matière, une coupe, une couleur ou une propriété absente des descriptions/photos.\n" +
     "Donne ta réponse avec l'outil proposer_tenues : pour chaque tenue, l'angle, les numéros des pièces, un titre de 4 à 6 mots, 2 à 4 raisons courtes et une astuce de portage (ou chaîne vide)."
   ].join("\n");
 
