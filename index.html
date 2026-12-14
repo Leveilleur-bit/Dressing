@@ -198,7 +198,7 @@
     <div class="looks" id="looks"></div>
 
     <div class="outfit-head" style="margin-top:8px"><h2>Styliste IA</h2></div>
-    <p class="hint">Le bouton « Demander à la styliste » envoie à Claude tes vêtements avec une planche photo, la météo, tes styles, tes looks favoris et ce que tu portes vraiment, et reçoit une tenue expliquée. Il faut une clé API Anthropic : environ 3 à 4 centimes par demande. La clé reste sur cet appareil.</p>
+    <p class="hint">Le bouton « Demander à la styliste » envoie à Claude tes vêtements avec une planche photo, la météo, tes styles, tes looks favoris et ce que tu portes vraiment, et reçoit une tenue expliquée. Il faut une clé API Anthropic : environ 3 à 4 centimes par demande. La clé est stockée dans le navigateur, sans chiffrement : évite les appareils partagés.</p>
     <div class="ai-status" id="ai-connected" hidden>
       <div class="ai-status-head"><span class="ai-dot" id="ai-dot"></span><strong id="ai-state-title">Styliste connectée</strong></div>
       <span class="note small" id="ai-state-detail"></span>
@@ -375,7 +375,7 @@
     <div class="group">
       <label class="label" for="p-token">Jeton d'accès GitHub</label>
       <input type="password" id="p-token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <span class="note small">Un jeton « fine-grained » limité à ce seul dépôt, avec « Contents : Read and write ». Il reste sur cet appareil.</span>
+      <span class="note small">Un jeton « fine-grained » limité à ce seul dépôt, avec « Contents : Read and write ». Il est stocké dans le navigateur, sans chiffrement : évite les appareils partagés.</span>
     </div>
     <p class="err" id="p-err" hidden></p>
     <p class="note" id="p-status" hidden></p>
