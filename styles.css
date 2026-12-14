@@ -562,3 +562,33 @@ h2 { font-size: 1.48rem; line-height: 1.15; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ── Hiérarchie de l'accueil : une entrée éditoriale plus lisible ── */
+.top { align-items: flex-end; }
+.top-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: .88rem;
+  letter-spacing: .015em;
+}
+#outfit-card .flatlay {
+  max-width: 440px;
+  margin-inline: auto;
+  border-radius: 20px;
+  box-shadow: 0 10px 28px rgba(49, 39, 29, .07);
+}
+#outfit-card .fl-list {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+#outfit-card .tap-hint {
+  text-align: center;
+  letter-spacing: .01em;
+}
+#view-wardrobe > .outfit-head,
+#view-agenda > .outfit-head,
+#view-settings > .outfit-head { padding: 3px 1px; }
+@media (max-width: 420px) {
+  .top-note { font-size: .82rem; }
+  #outfit-card .flatlay { border-radius: 16px; }
+}
