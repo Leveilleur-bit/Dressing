@@ -282,3 +282,25 @@ test("strong style preference has more influence on the stylist score than a lig
   const strong = suggest(data, ctx({ styles: ["rock"], styleForce: "fort" }), [], { evaluate: [outfit] })[0];
   assert.ok(strong.score > light.score);
 });
+
+
+test("strong style preference keeps several distinct outfit alternatives", async () => {
+  const { suggestMany } = await import("../js/engine.js");
+  const items = [
+    item("rock-top-a", "haut", { name: "T-shirt rock noir", styles: ["rock"], warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("rock-top-b", "haut", { name: "Chemise rock noire", styles: ["rock"], warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("rock-top-c", "haut", { name: "Débardeur rock noir", styles: ["rock"], warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("rock-bottom-a", "bas", { name: "Jean slim noir", styles: ["rock"], warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("rock-bottom-b", "bas", { name: "Jean denim rock", styles: ["rock"], color: "denim", warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("rock-shoes-a", "chaussures", { name: "Boots cuir rock", styles: ["rock"], warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("rock-shoes-b", "chaussures", { name: "Baskets rock", styles: ["rock"], warmth: 1, seasons: ["printemps","ete","automne","hiver"] })
+  ];
+  const results = suggestMany(
+    { items, feedback: {}, clash: {} },
+    ctx({ season: "ete", styles: ["rock"], styleForce: "fort", w: { morning: 22, afternoon: 24, rain: false, snow: false, wind: 0 }, restDays: 0 }),
+    5
+  );
+  assert.equal(results.length, 5);
+  assert.equal(new Set(results.map(result => result.key)).size, 5);
+  assert.ok(results.every(result => result.style.score > 0));
+});
