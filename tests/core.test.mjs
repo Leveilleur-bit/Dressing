@@ -233,8 +233,10 @@ test("stylist explains learned pair preferences and flags a previously declined 
     {
       items: [top, bottom, shoes],
       feedback: {
-        "top|bottom": { v: 1 },
-        "bottom|shoes": { v: -1, piece: "bottom" }
+        "top|bottom|past-look-a": { v: 1 },
+        "top|bottom|past-look-b": { v: 1 },
+        "bottom|shoes|past-look-c": { v: -1, piece: "bottom" },
+        "bottom|shoes|past-look-d": { v: -1, piece: "bottom" }
       },
       clash: {}
     },
