@@ -59,9 +59,9 @@ export function merge(local, remote) {
 
 // ---------- synchronisation ----------
 export class Sync {
-  constructor(profile, { onData, onStatus }) {
+  constructor(profile, { onData, onStatus, repo = new Repo(profile) }) {
     this.profile = profile;
-    this.repo = new Repo(profile);
+    this.repo = repo;
     this.onData = onData; this.onStatus = onStatus;
     this.key = "dressing:data:" + profile.id;
     const saved = LS.get(this.key, null);
