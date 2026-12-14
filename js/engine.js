@@ -405,7 +405,7 @@ function explain(c, ctx, info) {
     else if (score <= -1.2) learnedPairs.push({ score, text: x.name + " avec " + y.name + " : une association moins appréciée auparavant." });
   }
   learnedPairs.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
-  if (learnedPairs.length) out.push(learnedPairs[0].text);
+  learnedPairs.slice(0, 2).forEach((pair) => out.push(pair.text));
   const previouslyDeclined = c.pieces.filter((p) => info.pieceNo.has(p.id));
   if (previouslyDeclined.length) out.push("Certaines pièces restent proposées faute d'alternative : " + previouslyDeclined.map((p) => p.name).join(", ") + ".");
   if (ctx.important) out.push("Jour important dans ton agenda : on reste habillé.");
