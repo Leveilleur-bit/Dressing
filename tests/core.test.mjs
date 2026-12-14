@@ -42,7 +42,7 @@ test("formatStylistChoices preserves the context in which a look was chosen", as
     context: {
       occ: "travail", season: "hiver", mood: "sobre",
       styles: ["classique"], styleForce: "fort",
-      morning: 3, rain: true, important: true
+      morning: 3, afternoon: 7, rain: true, important: true, wind: 35, snow: true, liveWeather: false
     }
   }], items);
   assert.match(lines[0], /occasion travail/);
@@ -50,6 +50,10 @@ test("formatStylistChoices preserves the context in which a look was chosen", as
   assert.match(lines[0], /envie sobre/);
   assert.match(lines[0], /styles classique/);
   assert.match(lines[0], /matin 3°/);
+  assert.match(lines[0], /après-midi 7°/);
+  assert.match(lines[0], /vent 35 km\/h/);
+  assert.match(lines[0], /neige/);
+  assert.match(lines[0], /météo renseignée manuellement/);
   assert.match(lines[0], /pluie/);
   assert.match(lines[0], /journée importante/);
 });
