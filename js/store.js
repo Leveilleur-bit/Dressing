@@ -64,11 +64,13 @@ export class Sync {
     this.repo = new Repo(profile);
     this.onData = onData; this.onStatus = onStatus;
     this.key = "dressing:data:" + profile.id;
-    const cached = LS.get(this.key, null);
+    const saved = LS.get(this.key, null);
+    const cached = saved && saved.doc && Array.isArray(saved.doc.items) ? saved : null;
     this.doc = cached ? cached.doc : emptyDoc();
     this.sha = cached ? cached.sha : null;
     this.pending = cached ? !!cached.pending : false;
     this.loaded = !!cached;
+    this.localSaved = !!cached;
     this.timer = null; this.busy = false; this.again = false; this.rev = 0;
     this.photoUrls = new Map();
     this.onOnline = () => this.sync();
@@ -77,10 +79,15 @@ export class Sync {
   destroy() { window.removeEventListener("online", this.onOnline); clearTimeout(this.timer); for (const u of this.photoUrls.values()) URL.revokeObjectURL(u); }
 
   persist() {
-    if (!LS.set(this.key, { doc: this.doc, sha: this.sha, pending: this.pending })) {
-      // stockage plein : on garde au moins l'essentiel
-      LS.set(this.key, { doc: { ...this.doc, history: this.doc.history.slice(0, 60) }, sha: this.sha, pending: this.pending });
+    const snapshot = { doc: this.doc, sha: this.sha, pending: this.pending };
+    if (LS.set(this.key, snapshot)) {
+      this.localSaved = true;
+      return true;
     }
+    // Stockage presque plein : réduire l'historique avant de renoncer.
+    const compact = { ...this.doc, history: (this.doc.history || []).slice(0, 60) };
+    this.localSaved = LS.set(this.key, { doc: compact, sha: this.sha, pending: this.pending });
+    return this.localSaved;
   }
 
   status(state, msg) { this.onStatus && this.onStatus(state, msg); }
@@ -90,10 +97,10 @@ export class Sync {
     mutator(this.doc);
     this.rev++;
     this.pending = true;
-    this.persist();
+    const savedLocally = this.persist();
     this.onData(this.doc);
     clearTimeout(this.timer);
-    this.status("saving");
+    this.status(savedLocally ? "saving" : "storage");
     this.timer = setTimeout(() => this.sync(), 900);
   }
 
@@ -138,7 +145,10 @@ export class Sync {
         this.status("error", "Le dressing change sur plusieurs appareils. Les modifications restent en attente ; réessaie dans un instant.");
       }
     } catch (e) {
-      if (e instanceof GitHubError && e.status === 0) this.status("offline");
+      if (e instanceof GitHubError && e.status === 0) {
+        if (this.pending && !this.localSaved) this.status("storage");
+        else this.status("offline");
+      }
       else if (e instanceof GitHubError && (e.status === 401 || e.status === 403)) this.status("auth", e.message);
       else if (e instanceof GitHubError && e.status === 404) this.status("notfound");
       else this.status("error", e.message);
