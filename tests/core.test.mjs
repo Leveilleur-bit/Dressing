@@ -34,6 +34,19 @@ test("formatStylistChoices turns selected and rejected looks into readable learn
   assert.match(lines[0], /la plus osée/);
 });
 
+test("formatStylistChoices limits context to the eight latest choices and supports legacy history", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = Array.from({ length: 10 }, (_, i) => item("piece-" + i, "haut", { name: "Pièce " + i }));
+  const history = items.map((piece, i) => ({
+    key: piece.id, angle: "La sûre", over: ["La plus osée", "La redécouverte"], t: i
+  }));
+  const lines = formatStylistChoices(history, items);
+  assert.equal(lines.length, 8);
+  assert.match(lines[0], /Pièce 9/);
+  assert.match(lines.at(-1), /Pièce 2/);
+  assert.match(lines[0], /préférée à : la plus osée \/ la redécouverte/);
+});
+
 test("seasonOf uses weather-season boundaries", () => {
   assert.equal(seasonOf("2026-02-28"), "hiver");
   assert.equal(seasonOf("2026-03-01"), "printemps");
