@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase } from "./js/layers.js";
 
-const VERSION = "1.18.6";
+const VERSION = "1.18.7";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -259,8 +259,16 @@ function renderStats() {
   const byId = new Map(items.map((i) => [i.id, i]));
   const since = statsPeriod ? addDays(dayStr(0), -statsPeriod) : "0000";
   const hist = (data().history || []).filter((h) => !h.deleted && h.day >= since && h.day <= dayStr(0));
-  const wears = new Map();
-  for (const h of hist) for (const id of h.items) wears.set(id, (wears.get(id) || 0) + 1);
+  const wears = new Map(), pairWears = new Map();
+  for (const h of hist) {
+    const ids = [...new Set((h.items || []).filter((id) => byId.has(id) && byId.get(id).cat !== "accessoire"))];
+    for (const id of h.items || []) wears.set(id, (wears.get(id) || 0) + 1);
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const pair = [ids[i], ids[j]].sort();
+      const key = pair.join("|");
+      pairWears.set(key, (pairWears.get(key) || 0) + 1);
+    }
+  }
   const main = items.filter((i) => i.cat !== "accessoire");
   const worn = items.filter((i) => wears.has(i.id));
   const pct = items.length ? Math.round((worn.length / items.length) * 100) : 0;
@@ -277,6 +285,10 @@ function renderStats() {
   for (const c of CATS) { const all = items.filter((i) => i.cat === c.id); if (all.length) cats.set(c.id, { all: all.length, worn: all.filter((i) => wears.has(i.id)).length, label: c.label }); }
   const top = sum(wears).filter(([id]) => byId.has(id)).slice(0, 8);
   const never = items.filter((i) => !wears.has(i.id) && !i.stored && (!statsPeriod || (i.createdAt || 0) < Date.now() - statsPeriod * 864e5));
+  const rediscover = main.filter((i) => wears.has(i.id) && !i.stored)
+    .sort((a, b) => (wears.get(a.id) || 0) - (wears.get(b.id) || 0) || String(a.lastWorn || "").localeCompare(String(b.lastWorn || "")))
+    .slice(0, 6);
+  const bestPairs = [...pairWears.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const periodTxt = statsPeriod ? "sur " + PERIODS.find((p) => p[0] === statsPeriod)[1] : "depuis le début";
   let html = '<div class="sheet-head"><div><span class="label">Ton dressing</span><h2>Statistiques</h2></div><button class="x" type="button" data-stx="close" aria-label="Fermer">✕</button></div>' +
     '<div class="chips">' + PERIODS.map(([d, l]) => '<button type="button" class="chip" data-stp="' + d + '" aria-pressed="' + (statsPeriod === d) + '">' + l + "</button>").join("") + "</div>";
@@ -288,6 +300,10 @@ function renderStats() {
       '<div class="st-tile"><strong>' + never.length + '</strong><span>pièce' + (never.length > 1 ? "s" : "") + " jamais portée" + (never.length > 1 ? "s" : "") + "</span></div></div>" +
       '<p class="hint">' + esc(periodTxt[0].toUpperCase() + periodTxt.slice(1)) + ".</p>";
     html += '<section class="st-sec"><h3>Les plus portées</h3>' + top.map(([id, n]) => { const it = byId.get(id); return '<button type="button" class="st-piece" data-sid="' + esc(id) + '">' + thumb(it) + bar(esc(it.name), n, top[0][1]) + "</button>"; }).join("") + "</section>";
+    if (bestPairs.length) html += '<section class="st-sec"><h3>Les associations qui fonctionnent</h3><p class="hint">Les duos de pièces qui reviennent le plus souvent dans tes tenues.</p>' +
+      bestPairs.map(([key, n]) => { const pair = key.split("|").map((id) => byId.get(id)).filter(Boolean); if (pair.length !== 2) return ""; return '<div class="st-pair">' + pair.map((it) => '<button type="button" class="st-pair-piece" data-sid="' + esc(it.id) + '">' + thumb(it) + '<span>' + esc(it.name) + '</span></button>').join('<span class="st-pair-plus">+</span>') + '<strong>×' + n + '</strong></div>'; }).join("") + "</section>";
+    if (rediscover.length) html += '<section class="st-sec"><h3>À redécouvrir</h3><p class="hint">Des pièces déjà portées, mais moins souvent que les autres. Une bonne piste pour renouveler tes looks sans rien acheter.</p>' +
+      rediscover.map((it) => '<button type="button" class="st-piece" data-sid="' + esc(it.id) + '">' + thumb(it) + '<span class="st-rediscover-name"><strong>' + esc(it.name) + '</strong><small>' + (wears.get(it.id) || 0) + ' port' + ((wears.get(it.id) || 0) > 1 ? 's' : '') + ' sur la période · ' + esc(wornText(it)) + '</small></span></button>').join("") + "</section>";
     const cs = sum(colors);
     if (cs.length) html += '<section class="st-sec"><h3>Couleurs portées</h3><p class="hint">Nombre de fois où chaque couleur était dans ta tenue.</p>' + cs.slice(0, 8).map(([c, n]) => bar(esc((COLORS[c] || [c])[0]), n, cs[0][1], "", (COLORS[c] || [])[1] || "#999")).join("") + "</section>";
     const bs = sum(brands);
