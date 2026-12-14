@@ -272,7 +272,7 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
   }
 
   const ranked = [...combos.values()].sort((a, b) => b.score - a.score);
-  if (evals) return ranked.map((r) => ({ ...r, reasons: explain(r, ctx, { needJacket, layered, liked, pairScore }) }));
+  if (evals) return ranked.map((r) => ({ ...r, reasons: explain(r, ctx, { needJacket, layered, liked, pairScore, pieceNo }) }));
   if (!ranked.length) return null;
   const fresh = ranked.filter((c) => !avoidKeys.includes(c.key));
   const cands = fresh.length ? fresh : ranked;
@@ -284,7 +284,7 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
   const accOk = accessories.filter((a) => !chosen.pieces.some((p) => clash.has(clashKey(a.id, p.id))));
   const acc = home ? { pieces: [], reasons: [] } : pickAccessories(accOk, chosen.pieces, ctx, w, opts);
   if (must && must.cat === "accessoire" && !acc.pieces.some((a) => a.id === must.id)) acc.pieces.push(must);
-  const reasons = explain(chosen, ctx, { needJacket, layered, liked, pairScore });
+  const reasons = explain(chosen, ctx, { needJacket, layered, liked, pairScore, pieceNo });
   const popAcc = acc.pieces.some((a) => COLORS[a.color] && !COLORS[a.color][2]);
   const base = popAcc ? reasons.filter((r) => !r.startsWith("Tout en tons neutres")) : reasons;
   return { ...chosen, pieces: chosen.pieces.concat(acc.pieces), reasons: base.concat(acc.reasons) };
@@ -395,6 +395,19 @@ function explain(c, ctx, info) {
     out.push("Dans l'esprit " + names.join(" / ") + ".");
   }
   if (info.liked.has(c.key)) out.push("Tu as aimé cette tenue.");
+  // rendre l'apprentissage visible sans transformer les explications en journal de refus
+  const learnedPairs = [];
+  for (let a = 0; a < c.pieces.length; a++) for (let b = a + 1; b < c.pieces.length; b++) {
+    const x = c.pieces[a], y = c.pieces[b];
+    const key = x.id < y.id ? x.id + "|" + y.id : y.id + "|" + x.id;
+    const score = info.pairScore.get(key) || 0;
+    if (score >= 2.4) learnedPairs.push({ score, text: x.name + " avec " + y.name + " : une association que tu as appréciée." });
+    else if (score <= -2.4) learnedPairs.push({ score, text: x.name + " avec " + y.name + " : une association moins appréciée auparavant." });
+  }
+  learnedPairs.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+  if (learnedPairs.length) out.push(learnedPairs[0].text);
+  const previouslyDeclined = c.pieces.filter((p) => info.pieceNo.has(p.id));
+  if (previouslyDeclined.length) out.push("Certaines pièces restent proposées faute d'alternative : " + previouslyDeclined.map((p) => p.name).join(", ") + ".");
   if (ctx.important) out.push("Jour important dans ton agenda : on reste habillé.");
 
   const missOcc = c.pieces.filter((p) => !(p.occ || []).includes(ctx.occ));
