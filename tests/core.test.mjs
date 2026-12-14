@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { seasonOf, warmthFor, daysBetween, isBareLegs, comboKey, checkOutfit } from "../js/engine.js";
+import { emptyDoc, merge } from "../js/store.js";
+
+const ctx = (overrides = {}) => ({
+  day: "2026-01-15", season: "hiver", occ: "quotidien", mood: "",
+  w: { morning: 5, afternoon: 7, rain: false, snow: false, wind: 0 },
+  ...overrides
+});
+const item = (id, cat, extra = {}) => ({
+  id, name: id, cat, color: "noir", pattern: "uni", warmth: 2,
+  seasons: ["automne", "hiver"], occ: ["quotidien"], ...extra
+});
+
+test("seasonOf uses weather-season boundaries", () => {
+  assert.equal(seasonOf("2026-02-28"), "hiver");
+  assert.equal(seasonOf("2026-03-01"), "printemps");
+  assert.equal(seasonOf("2026-06-01"), "ete");
+  assert.equal(seasonOf("2026-09-01"), "automne");
+  assert.equal(seasonOf("2026-12-01"), "hiver");
+});
+
+test("warmthFor handles thresholds and missing temperature", () => {
+  assert.equal(warmthFor(null), 2);
+  assert.equal(warmthFor(8.9), 3);
+  assert.equal(warmthFor(9), 2);
+  assert.equal(warmthFor(18.9), 2);
+  assert.equal(warmthFor(19), 1);
+});
+
+test("daysBetween compares calendar days, not elapsed hours", () => {
+  assert.equal(daysBetween(null, "2026-01-15"), null);
+  assert.equal(daysBetween("2026-01-14T23:55:00Z", "2026-01-15"), 1);
+  assert.equal(daysBetween("2026-01-01", "2026-01-15"), 14);
+});
+
+test("bare-leg detection is accent-insensitive and category-limited", () => {
+  assert.equal(isBareLegs(item("short en jean", "bas")), true);
+  assert.equal(isBareLegs(item("Mini-jupe", "bas")), true);
+  assert.equal(isBareLegs(item("pantalon", "bas")), false);
+  assert.equal(isBareLegs(item("short", "haut")), false);
+});
+
+test("comboKey is independent of piece order", () => {
+  assert.equal(comboKey([{id:"b"}, {id:"a"}]), "a|b");
+  assert.equal(comboKey([{id:"a"}, {id:"b"}]), "a|b");
+});
+
+test("merge keeps the most recently updated version of each item", () => {
+  const local = { ...emptyDoc(), items: [item("same","haut",{name:"local newer",updatedAt:20}), item("local","bas",{updatedAt:5})] };
+  const remote = { ...emptyDoc(), items: [item("same","haut",{name:"remote older",updatedAt:10}), item("remote","robe",{updatedAt:7})] };
+  const result = merge(local, remote);
+  assert.equal(result.items.find(x => x.id === "same").name, "local newer");
+  assert.deepEqual(new Set(result.items.map(x => x.id)), new Set(["same","local","remote"]));
+});
+
+test("merge resolves timestamped feedback and caps history", () => {
+  const history = Array.from({length: 410}, (_, i) => ({id:String(i), day:"2026-01-01", t:i}));
+  const local = { ...emptyDoc(), feedback:{look:{v:1,t:30}}, history };
+  const remote = { ...emptyDoc(), feedback:{look:{v:-1,t:20}} };
+  const result = merge(local, remote);
+  assert.equal(result.feedback.look.v, 1);
+  assert.equal(result.history.length, 400);
+});
+
+test("checkOutfit catches missing essentials and unsafe cold-weather outfit", () => {
+  const issues = checkOutfit([item("t-shirt","haut")], ctx(), {});
+  assert.ok(issues.some(x => x.includes("pas de chaussures")));
+  assert.ok(issues.some(x => x.includes("pas de veste ni de manteau")));
+});
+
+test("checkOutfit flags open cardigan without a base layer and duplicate outerwear", () => {
+  const pieces = [
+    item("cardigan", "haut", {name:"Cardigan"}),
+    item("veste", "veste"),
+    item("manteau", "manteau"),
+    item("jean", "bas"),
+    item("boots", "chaussures")
+  ];
+  const issues = checkOutfit(pieces, ctx({w:{morning:16,afternoon:18,rain:false,snow:false,wind:0}}), {});
+  assert.ok(issues.some(x => x.includes("porté sans rien dessous")));
+  assert.ok(issues.some(x => x.includes("veste et manteau ensemble")));
+});
