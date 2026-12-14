@@ -4,6 +4,21 @@ import { COLORS, CATS, OCCS, SEASONS, ACC_TYPES } from "./catalog.js";
 import { STYLES, STYLE_TAGS, MATERIALS } from "./styles.js";
 import { daysBetween } from "./engine.js";
 
+/** Convertit l'historique des choix de la personne en comparaisons lisibles pour le prompt. */
+export function formatStylistChoices(history = [], items = []) {
+  const byId = new Map(items.filter((item) => item && item.id).map((item) => [item.id, item]));
+  const names = (ids) => (ids || []).map((id) => byId.get(id)).filter(Boolean).map((item) => item.name);
+  return history.slice(-8).reverse().map((choice) => {
+    const selected = names(String(choice.key || "").split("|"));
+    if (!selected.length) return "";
+    const rejected = (choice.rejected || []).map((ids) => names(ids).join(" + ")).filter(Boolean);
+    const alternatives = rejected.length ? rejected.join(" / ")
+      : (choice.over || []).join(" / ").toLowerCase();
+    return "Choisie : " + selected.join(" + ") + " (" + String(choice.angle || "proposition").toLowerCase() + ")" +
+      (alternatives ? " ; préférée à : " + alternatives : "");
+  }).filter(Boolean);
+}
+
 export const AI_MODEL = "claude-sonnet-5-5";
 
 export class AiError extends Error {
