@@ -222,3 +222,27 @@ test("suggestMany returns distinct outfit combinations when enough alternatives 
   assert.equal(results.length, 5);
   assert.equal(new Set(keys).size, 5);
 });
+
+
+test("stylist explains learned pair preferences and flags a previously declined piece", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const top = item("top", "haut");
+  const bottom = item("bottom", "bas");
+  const shoes = item("shoes", "chaussures");
+  const result = suggest(
+    {
+      items: [top, bottom, shoes],
+      feedback: {
+        "top|bottom": { v: 1 },
+        "bottom|shoes": { v: -1, piece: "bottom" }
+      },
+      clash: {}
+    },
+    ctx(),
+    [],
+    { evaluate: [[top, bottom, shoes]] }
+  );
+  assert.ok(result[0].reasons.some(reason => reason.includes("association que tu as appréciée")));
+  assert.ok(result[0].reasons.some(reason => reason.includes("association moins appréciée")));
+  assert.ok(result[0].reasons.some(reason => reason.includes("faute d'alternative") && reason.includes("bottom")));
+});
