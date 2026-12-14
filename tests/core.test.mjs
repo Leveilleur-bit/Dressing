@@ -15,6 +15,76 @@ const item = (id, cat, extra = {}) => ({
   seasons: ["automne", "hiver"], occ: ["quotidien"], ...extra
 });
 
+
+test("formatStylistChoices turns selected and rejected looks into readable learning signals", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = [
+    item("silk-shirt", "haut", { name: "Chemise en soie" }),
+    item("wide-trousers", "bas", { name: "Pantalon large" }),
+    item("hoodie", "haut", { name: "Sweat à capuche" }),
+    item("jeans", "bas", { name: "Jean brut" })
+  ];
+  const lines = formatStylistChoices([
+    { key: "silk-shirt|wide-trousers", angle: "La plus osée", rejected: [["hoodie", "jeans"]] },
+    { key: "missing-id", angle: "La sûre", rejected: [] }
+  ], items);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Chemise en soie \+ Pantalon large/);
+  assert.match(lines[0], /préférée à : Sweat à capuche \+ Jean brut/);
+  assert.match(lines[0], /la plus osée/);
+});
+
+test("formatStylistChoices safely ignores malformed legacy entries", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = [item("coat", "manteau", { name: "Manteau camel" })];
+  const lines = formatStylistChoices([
+    null,
+    "ancienne entrée",
+    { key: "coat", angle: 42, rejected: "not-an-array", over: "not-an-array", context: null },
+    { key: "unknown-id", rejected: [["coat"]] }
+  ], items);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Manteau camel/);
+  assert.match(lines[0], /proposition/);
+});
+
+test("formatStylistChoices preserves the context in which a look was chosen", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = [item("coat", "manteau", { name: "Manteau camel" })];
+  const lines = formatStylistChoices([{
+    key: "coat", angle: "La sûre", rejected: [],
+    context: {
+      occ: "travail", season: "hiver", mood: "sobre",
+      styles: ["classique"], styleForce: "fort",
+      morning: 3, afternoon: 7, rain: true, important: true, wind: 35, snow: true, liveWeather: false
+    }
+  }], items);
+  assert.match(lines[0], /occasion travail/);
+  assert.match(lines[0], /saison hiver/);
+  assert.match(lines[0], /envie sobre/);
+  assert.match(lines[0], /styles classique/);
+  assert.match(lines[0], /matin 3°/);
+  assert.match(lines[0], /après-midi 7°/);
+  assert.match(lines[0], /vent 35 km\/h/);
+  assert.match(lines[0], /neige/);
+  assert.match(lines[0], /météo renseignée manuellement/);
+  assert.match(lines[0], /pluie/);
+  assert.match(lines[0], /journée importante/);
+});
+
+test("formatStylistChoices limits context to the eight latest choices and supports legacy history", async () => {
+  const { formatStylistChoices } = await import("../js/ai.js");
+  const items = Array.from({ length: 10 }, (_, i) => item("piece-" + i, "haut", { name: "Pièce " + i }));
+  const history = items.map((piece, i) => ({
+    key: piece.id, angle: "La sûre", over: ["La plus osée", "La redécouverte"], t: i
+  }));
+  const lines = formatStylistChoices(history, items);
+  assert.equal(lines.length, 8);
+  assert.match(lines[0], /Pièce 9/);
+  assert.match(lines.at(-1), /Pièce 2/);
+  assert.match(lines[0], /préférée à : la plus osée \/ la redécouverte/);
+});
+
 test("seasonOf uses weather-season boundaries", () => {
   assert.equal(seasonOf("2026-02-28"), "hiver");
   assert.equal(seasonOf("2026-03-01"), "printemps");
