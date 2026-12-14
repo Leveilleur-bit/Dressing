@@ -448,7 +448,10 @@ function chooseProposal(i) {
   savePick(c);
   wornKey = null;
   const over = proposals.list.filter((x) => x !== o).map((x) => x.angle);
-  mutate((d) => { d.aiChoices = (d.aiChoices || []).concat({ key: current.key, angle: o.angle, over, t: Date.now() }).slice(-30); });
+  mutate((d) => {
+    const rejected = proposals.list.filter((x) => x !== o).map((x) => x.pieces.map((p) => p.id));
+    d.aiChoices = (d.aiChoices || []).concat({ key: current.key, angle: o.angle, over, rejected, t: Date.now() }).slice(-30);
+  });
   $("props-overlay").hidden = true;
   renderOutfit();
   toast("« " + o.angle + " » retenue.");
@@ -882,7 +885,13 @@ async function askAi() {
     const k = h.items.slice().sort().join("|"); wornCount.set(k, (wornCount.get(k) || 0) + 1);
   }
   const worn = [...wornCount].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => { const t = names(k); return t ? t + (n > 1 ? " (" + n + " fois)" : "") : ""; }).filter(Boolean);
-  const choices = (data().aiChoices || []).slice(-8).reverse().map((x) => { const n = names(x.key); return n ? n + " (" + x.angle.toLowerCase() + (x.over && x.over.length ? ", préférée à : " + x.over.join(" / ").toLowerCase() : "") + ")" : ""; }).filter(Boolean);
+  const choices = (data().aiChoices || []).slice(-8).reverse().map((x) => {
+    const n = names(x.key);
+    if (!n) return "";
+    const rejected = (x.rejected || []).map((ids) => ids.map((id) => byId.get(id)).filter(Boolean).map((i) => i.name).join(" + ")).filter(Boolean);
+    return "Choisie : " + n + " (" + String(x.angle || "proposition").toLowerCase() + ")" +
+      (rejected.length ? " ; préférée à ces alternatives : " + rejected.join(" / ") : x.over && x.over.length ? " ; préférée à : " + x.over.join(" / ").toLowerCase() : "");
+  }).filter(Boolean);
   const clashes = Object.entries(data().clash || {}).filter(([, v]) => v && !v.deleted).map(([k]) => k.split("|").map((id) => byId.get(id))).filter(([a, b]) => a && b).map(([a, b]) => a.name + " + " + b.name);
   const composed = liveOutfits().filter((o) => o.source === "moi").slice(0, 8).map((o) => o.ids.map((id) => byId.get(id)).filter(Boolean).map((i) => i.name).join(" + ")).filter(Boolean);
   try {
