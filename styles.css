@@ -426,8 +426,8 @@ button.fl-item:focus-visible { outline: 2px solid var(--accent, #2b3fd1); outlin
 .st-piece { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .st-piece .thumb { width: 44px; height: 44px; }
 .st-piece .thumb .tag { display: none; }
-.st-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.st-pair-piece { min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: inherit; padding: 0; text-align: left; font: inherit; }
+.st-pair { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.st-pair-piece { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: inherit; padding: 0; text-align: left; font: inherit; }
 .st-pair-piece .thumb { width: 38px; height: 38px; flex: none; }
 .st-pair-piece span { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-pair-plus { color: var(--muted); font-size: .8rem; }
