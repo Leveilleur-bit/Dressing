@@ -6,21 +6,27 @@ import { daysBetween } from "./engine.js";
 
 /** Convertit l'historique des choix de la personne en comparaisons lisibles pour le prompt. */
 export function formatStylistChoices(history = [], items = []) {
-  const byId = new Map(items.filter((item) => item && item.id).map((item) => [item.id, item]));
-  const names = (ids) => (ids || []).map((id) => byId.get(id)).filter(Boolean).map((item) => item.name);
-  return history.slice(-8).reverse().map((choice) => {
-    const selected = names(String(choice.key || "").split("|"));
+  const safeHistory = Array.isArray(history) ? history.filter((choice) => choice && typeof choice === "object").slice(-8).reverse() : [];
+  const safeItems = Array.isArray(items) ? items.filter((item) => item && typeof item.id === "string" && typeof item.name === "string") : [];
+  const byId = new Map(safeItems.map((item) => [item.id, item]));
+  const clean = (value, max = 80) => typeof value === "string" ? value.replace(/[\\r\\n]+/g, " ").trim().slice(0, max) : "";
+  const names = (ids) => (Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string")
+    .map((id) => byId.get(id)).filter(Boolean).map((item) => clean(item.name)).filter(Boolean);
+  return safeHistory.map((choice) => {
+    const key = Array.isArray(choice.key) ? choice.key.join("|") : clean(choice.key, 500);
+    const selected = names(key.split("|"));
     if (!selected.length) return "";
-    const rejected = (choice.rejected || []).map((ids) => names(ids).join(" + ")).filter(Boolean);
-    const alternatives = rejected.length ? rejected.join(" / ")
-      : (choice.over || []).join(" / ").toLowerCase();
-    const context = choice.context || {};
+    const rejected = (Array.isArray(choice.rejected) ? choice.rejected : [])
+      .map((ids) => names(ids).join(" + ")).filter(Boolean);
+    const legacy = Array.isArray(choice.over) ? choice.over.map((value) => clean(value, 50).toLowerCase()).filter(Boolean) : [];
+    const alternatives = rejected.length ? rejected.join(" / ") : legacy.join(" / ");
+    const context = choice.context && typeof choice.context === "object" ? choice.context : {};
     const contextParts = [
-      context.occ ? "occasion " + context.occ : "",
-      context.season ? "saison " + context.season : "",
-      context.mood ? "envie " + context.mood : "",
-      Array.isArray(context.styles) && context.styles.length ? "styles " + context.styles.join("/") : "",
-      context.styleForce ? "intensité " + context.styleForce : "",
+      clean(context.occ) ? "occasion " + clean(context.occ, 50) : "",
+      clean(context.season) ? "saison " + clean(context.season, 30) : "",
+      clean(context.mood) ? "envie " + clean(context.mood, 50) : "",
+      Array.isArray(context.styles) ? context.styles.map((style) => clean(style, 30)).filter(Boolean).slice(0, 4).join("/") : "",
+      clean(context.styleForce) ? "intensité " + clean(context.styleForce, 20) : "",
       Number.isFinite(context.morning) ? "matin " + Math.round(context.morning) + "°" : "",
       Number.isFinite(context.afternoon) ? "après-midi " + Math.round(context.afternoon) + "°" : "",
       context.rain ? "pluie" : "",
@@ -29,7 +35,7 @@ export function formatStylistChoices(history = [], items = []) {
       context.liveWeather === false ? "météo renseignée manuellement" : "",
       context.important ? "journée importante" : ""
     ].filter(Boolean);
-    return "Choisie : " + selected.join(" + ") + " (" + String(choice.angle || "proposition").toLowerCase() + ")" +
+    return "Choisie : " + selected.join(" + ") + " (" + (clean(choice.angle, 50).toLowerCase() || "proposition") + ")" +
       (alternatives ? " ; préférée à : " + alternatives : "") +
       (contextParts.length ? " ; contexte : " + contextParts.join(", ") : "");
   }).filter(Boolean);
