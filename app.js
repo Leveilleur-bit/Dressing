@@ -1994,7 +1994,7 @@ function onStatus(state, msg) {
     offline: "Hors connexion. Tes changements sont gardés sur ce téléphone et partiront dès que le réseau revient.",
     auth: "GitHub refuse le jeton. Il a peut-être expiré : crée-en un nouveau et mets-le dans Réglages.",
     notfound: "Dépôt introuvable avec ce jeton. Vérifie son nom dans Réglages et que le jeton y a accès.",
-    error: "L'enregistrement sur GitHub n'a pas abouti" + (msg ? " (" + msg + ")" : "") + ". Nouvel essai à la prochaine modification."
+    error: "L'enregistrement sur GitHub n'a pas abouti" + (msg ? " (" + msg + ")" : "") + ". Les changements restent en attente ; nouvel essai au retour du réseau ou à la prochaine modification."
   }[state];
   el.textContent = text || "";
   el.hidden = !text;
