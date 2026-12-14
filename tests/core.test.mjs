@@ -200,3 +200,25 @@ test("suggest keeps home-only clothes out of outdoor outfits", async () => {
   assert.ok(result);
   assert.ok(result.pieces.every(p => !p.id.startsWith("home-only")));
 });
+
+
+test("suggestMany returns distinct outfit combinations when enough alternatives exist", async () => {
+  const { suggestMany } = await import("../js/engine.js");
+  const items = [
+    item("top-a", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("top-b", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("top-c", "haut", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("bottom-a", "bas", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("bottom-b", "bas", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("shoes-a", "chaussures", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] }),
+    item("shoes-b", "chaussures", { warmth: 1, seasons: ["printemps","ete","automne","hiver"] })
+  ];
+  const results = suggestMany(
+    { items, feedback: {}, clash: {} },
+    ctx({ season: "ete", w: { morning: 22, afternoon: 24, rain: false, snow: false, wind: 0 }, restDays: 0 }),
+    5
+  );
+  const keys = results.map(result => result.key);
+  assert.equal(results.length, 5);
+  assert.equal(new Set(keys).size, 5);
+});
