@@ -601,3 +601,17 @@ h2 { font-size: 1.48rem; line-height: 1.15; }
   .top-note { font-size: .82rem; }
   #outfit-card .flatlay { border-radius: 16px; }
 }
+
+/* capsule */
+#capsule-sheet { display: grid; gap: 12px; }
+.cap-grid { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.cap-row-label { font-family: var(--font-mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); }
+.cap-slot { border: 2px solid transparent; background: none; padding: 2px; border-radius: 12px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; color: inherit; font: inherit; text-align: left; min-width: 0; }
+.cap-slot.is-editing { border-color: var(--accent); }
+.cap-slot .alt-name { font-size: .72rem; }
+.cap-pick { display: grid; gap: 6px; }
+.cap-looks h3 { margin: 4px 0 8px; font-size: 1.05rem; }
+.cap-look-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cap-look { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 4px; cursor: pointer; }
+.cap-look.is-bad { opacity: .45; }
+.cap-look-n { position: absolute; top: 4px; left: 6px; font-size: .68rem; font-variant-numeric: tabular-nums; color: var(--paper-ink); opacity: .7; }

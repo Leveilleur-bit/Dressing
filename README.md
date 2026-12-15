@@ -25,6 +25,7 @@ Et aussi :
 - l'**occasion par défaut** en semaine et le week-end, réglable pour chaque personne ;
 - la **tenue préparée la veille** : le soir, l'appli montre la tenue de demain ; « Je la prépare pour demain » la garde, et le matin un message prévient si la météo a changé, avec « Adapter la tenue » ;
 - le **changement de saison** : l'appli repère les pièces hors saison à ranger et celles à ressortir ; une pièce rangée n'est plus proposée mais peut partir en voyage ;
+- la **capsule 9 pièces** (onglet Dressing) : 3 hauts, 3 bas et 3 pièces de dessus composés pour aller tous ensemble, soit 27 looks contrôlés par tes règles ; on peut changer une pièce, porter un look, ou limiter les tenues du jour à la capsule ;
 - les **statistiques** (onglet Dressing) : tenues portées, part du dressing utilisée, pièces, couleurs et marques les plus portées, pièces jamais portées, sur 1 mois à tout l'historique ;
 - le **calendrier du mois** (onglet Agenda) : la tenue portée chaque jour, à revoir, remettre ou retirer ;
 - la **liste d'envies** (Dressing → Envies) : pour chaque vêtement qu'on hésite à acheter, le nombre de tenues qu'il ajoute, les doublons possibles et des exemples de tenues ; « Je l'ai acheté » le fait entrer dans le dressing ;

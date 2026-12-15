@@ -6,13 +6,13 @@ import { Sync, LS, uid, getProfiles, saveProfiles, getActiveId, setActiveId } fr
 import { Repo, parseRepo } from "./js/github.js";
 import { fetchTwoDays, fetchRange, searchCity, locate } from "./js/weather.js";
 import { initCamera, takePhoto, takePhotos, cameraSupported, resizeFile } from "./js/camera.js";
-import { STYLES, STYLE_TAGS, MATERIALS } from "./js/styles.js";
+import { STYLES, STYLE_TAGS, MATERIALS, styleScore } from "./js/styles.js";
 import { askStylist, testKey, AiError, recognizeItem, readLabel, materialFromComposition, detectMany, describeLook, auditWardrobe, readShopScreenshot, readAiLog, tagWardrobe, formatStylistChoices } from "./js/ai.js";
 import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
-import { layerOf, yearRoundBase } from "./js/layers.js";
+import { layerOf, yearRoundBase, isOpenLayer } from "./js/layers.js";
 
-const VERSION = "1.18.7";
+const VERSION = "1.19.0";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -248,6 +248,117 @@ function applyTagging() {
   mutate((d) => { for (const it of d.items) { const p = chosen.get(it.id); if (!p) continue; it.styles = p.styles; if (!it.material && p.material) it.material = p.material; it.updatedAt = Date.now(); } });
   $("tag-overlay").hidden = true; tagState = null;
   toast(chosen.size + " pièce" + (chosen.size > 1 ? "s" : "") + " mise" + (chosen.size > 1 ? "s" : "") + " à jour : ton style comptera davantage.");
+}
+
+// ---------------- CAPSULE : 9 PIÈCES, 27 LOOKS ----------------
+// 3 hauts × 3 bas × 3 pièces de dessus (veste, manteau, gilet ou surchemise) : chaque combinaison est une tenue.
+const CAP_ROWS = [["haut", "Hauts"], ["bas", "Bas"], ["dessus", "Dessus"]];
+const isTopLayer = (i) => i.cat === "veste" || i.cat === "manteau" || (i.cat === "haut" && isOpenLayer(i));
+function capPool(row) {
+  const usable = liveItems().filter((i) => !i.stored && !i.repair && !(i.occ || []).every((o) => o === "maison"));
+  if (row === "dessus") return usable.filter(isTopLayer);
+  if (row === "haut") return usable.filter((i) => i.cat === "haut" && !isOpenLayer(i));
+  return usable.filter((i) => i.cat === "bas");
+}
+function capsuleItems(cap) {
+  const byId = new Map(liveItems().map((i) => [i.id, i]));
+  return Object.fromEntries(CAP_ROWS.map(([r]) => [r, ((cap && cap.ids && cap.ids[r]) || []).map((id) => byId.get(id)).filter(Boolean)]));
+}
+function capsuleLooks(rows) {
+  const c = context(), d = data(), looks = [];
+  for (const h of rows.haut) for (const b of rows.bas) for (const o of rows.dessus) {
+    const pieces = [o, h, b];
+    // contrôle sans les chaussures (choisies au moment de la porter)
+    const issues = checkOutfit(pieces, c, d).filter((x) => !/chaussures/.test(x));
+    looks.push({ pieces, issues });
+  }
+  return looks;
+}
+/** Compose la meilleure capsule possible : le plus de looks qui respectent les règles, et une palette qui se tient. */
+function composeCapsule(keep = {}) {
+  const pools = Object.fromEntries(CAP_ROWS.map(([r]) => [r, capPool(r)]));
+  const short = CAP_ROWS.filter(([r]) => pools[r].length < 3).map(([, l]) => l.toLowerCase());
+  if (short.length) return { error: "Il faut au moins 3 pièces de chaque sorte (il en manque en : " + short.join(", ") + ")." };
+  const styles = prefs().styles || [];
+  const evalCap = (rows) => {
+    const looks = capsuleLooks(rows); const ok = looks.filter((l) => !l.issues.length).length;
+    const all = [...rows.haut, ...rows.bas, ...rows.dessus];
+    const cols = new Set(all.map((i) => i.color)).size;
+    const st = styles.length ? styleScore(all, styles, COLORS).score : 0;
+    return ok * 10 - Math.max(0, cols - 6) * 4 + st * 0.5 + Math.random() * 0.5;
+  };
+  const pick3 = (pool, fixed = []) => { const rest = pool.filter((i) => !fixed.some((f) => f.id === i.id)).sort(() => Math.random() - 0.5); return fixed.concat(rest).slice(0, 3); };
+  let best = null, bestS = -1e9;
+  for (let t = 0; t < 160; t++) {
+    const rows = Object.fromEntries(CAP_ROWS.map(([r]) => [r, pick3(pools[r], keep[r] || [])]));
+    // quelques échanges pour améliorer
+    let sc = evalCap(rows);
+    for (let k = 0; k < 12; k++) {
+      const [r] = CAP_ROWS[k % 3]; const pos = Math.floor(Math.random() * 3);
+      if ((keep[r] || []).some((f) => f.id === rows[r][pos].id)) continue;
+      const cand = pools[r].filter((i) => !rows[r].some((x) => x.id === i.id)); if (!cand.length) continue;
+      const old = rows[r][pos]; rows[r][pos] = cand[Math.floor(Math.random() * cand.length)];
+      const s2 = evalCap(rows); if (s2 >= sc) sc = s2; else rows[r][pos] = old;
+    }
+    if (sc > bestS) { bestS = sc; best = Object.fromEntries(CAP_ROWS.map(([r]) => [r, rows[r].slice()])); }
+  }
+  return { rows: best };
+}
+let capEdit = null; // {row, pos} : case en cours de changement
+function openCapsule() { capEdit = null; renderCapsule(); $("capsule-overlay").hidden = false; $("capsule-sheet").scrollTop = 0; }
+function saveCapsule(rows, extra = {}) {
+  const ids = Object.fromEntries(CAP_ROWS.map(([r]) => [r, rows[r].map((i) => i.id)]));
+  mutate((d) => { d.capsule = { ...(d.capsule || {}), ids, ...extra, t: Date.now() }; });
+}
+function renderCapsule(msg) {
+  const cap = data().capsule;
+  const rows = capsuleItems(cap);
+  const complete = CAP_ROWS.every(([r]) => rows[r].length === 3);
+  let html = '<div class="sheet-head"><div><span class="label">Capsule</span><h2>9 pièces, 27 looks</h2></div><button class="x" type="button" data-cap="close" aria-label="Fermer">✕</button></div>';
+  if (msg) html += '<p class="note">' + esc(msg) + "</p>";
+  if (!complete) {
+    html += '<p class="hint">3 hauts, 3 bas et 3 pièces de dessus (veste, manteau, gilet, surchemise) : chaque combinaison donne une tenue, soit 27 looks avec seulement 9 pièces. Pratique pour une saison, un voyage, ou pour arrêter de réfléchir le matin.</p>' +
+      '<button class="btn primary block" type="button" data-cap="auto">Composer ma capsule</button>';
+    $("capsule-sheet").innerHTML = html; return;
+  }
+  const looks = capsuleLooks(rows); const ok = looks.filter((l) => !l.issues.length).length;
+  html += '<p class="hint">' + ok + " look" + (ok > 1 ? "s" : "") + " sur 27 respectent toutes tes règles (couleurs, couches, saison, météo du jour). Touche une pièce pour la changer.</p>" +
+    '<div class="cap-grid">' + CAP_ROWS.map(([r, l], ri) => '<span class="cap-row-label">' + l + "</span>" + rows[r].map((it, pi) =>
+      '<button type="button" class="cap-slot' + (capEdit && capEdit.row === r && capEdit.pos === pi ? " is-editing" : "") + '" data-capslot="' + r + ":" + pi + '">' + thumb(it) + '<span class="alt-name">' + esc(it.name) + "</span></button>").join("")).join("") + "</div>";
+  if (capEdit) {
+    const pool = capPool(capEdit.row).filter((i) => !rows[capEdit.row].some((x) => x.id === i.id));
+    html += '<section class="cap-pick"><span class="label">Remplacer par…</span><div class="season-grid">' + pool.map((it) => '<button type="button" class="season-item" data-cappick="' + esc(it.id) + '">' + thumb(it) + '<span class="alt-name">' + esc(it.name) + "</span></button>").join("") + "</div></section>";
+  }
+  html += '<div class="actions"><button class="btn" type="button" data-cap="auto">Recomposer</button><button class="btn' + (cap.on ? " primary" : "") + '" type="button" data-cap="toggle">' + (cap.on ? "✓ Tenues du jour dans la capsule" : "Tenues du jour dans la capsule") + "</button></div>" +
+    '<p class="hint small">' + (cap.on ? "Les tenues du jour ne piochent que dans ces 9 pièces (plus tes chaussures et accessoires)." : "Active-le pour que les tenues du jour ne piochent que dans ces 9 pièces.") + "</p>";
+  html += '<section class="cap-looks"><h3>Les 27 looks</h3><div class="cap-look-grid">' + looks.map((l, i) =>
+    '<button type="button" class="cap-look' + (l.issues.length ? " is-bad" : "") + '" data-caplook="' + i + '" title="' + esc(l.issues.length ? "⚠ " + l.issues.join(" ; ") : "Respecte tes règles") + '">' + flatlay(l.pieces, true) + '<span class="cap-look-n">' + (i + 1) + (l.issues.length ? " ⚠" : "") + "</span></button>").join("") + "</div>" +
+    '<p class="hint small">Les looks marqués ⚠ ne respectent pas une de tes règles aujourd\'hui (souvent la météo). Touche un look pour le porter.</p></section>';
+  $("capsule-sheet").innerHTML = html;
+  hydratePhotos($("capsule-sheet"));
+}
+function capsuleAction(act) {
+  if (act === "close") { $("capsule-overlay").hidden = true; return; }
+  if (act === "auto") {
+    const cur = data().capsule;
+    const r = composeCapsule();
+    if (r.error) { renderCapsule(r.error); return; }
+    saveCapsule(r.rows, { on: cur ? !!cur.on : false }); capEdit = null;
+    setTimeout(() => renderCapsule(), 80); return;
+  }
+  if (act === "toggle") {
+    const on = !(data().capsule && data().capsule.on);
+    mutate((d) => { d.capsule = { ...(d.capsule || {}), on, t: Date.now() }; });
+    toast(on ? "Les tenues du jour piochent maintenant dans ta capsule." : "Les tenues du jour reprennent tout le dressing.");
+    setTimeout(() => { renderCapsule(); current = null; seen = []; newSuggestion(false); }, 80);
+  }
+}
+/** Pièces utilisables pour les tenues du jour : la capsule si elle est active. */
+function dailyItems() {
+  const all = liveItems(); const cap = data().capsule;
+  if (!cap || !cap.on || !cap.ids) return all;
+  const keep = new Set(Object.values(cap.ids).flat());
+  return all.filter((i) => keep.has(i.id) || i.cat === "chaussures" || i.cat === "accessoire");
 }
 
 // ---------------- STATISTIQUES ----------------
@@ -803,7 +914,7 @@ function newSuggestion(reset) {
     const wk = weekOutfitFor(c);
     if (wk) { current = wk; seen.push(wk.key); renderOutfit(); savePick(c); return; }
   }
-  const items = liveItems();
+  const items = dailyItems();
   current = suggest({ items, feedback: data().feedback, clash: data().clash }, c, seen, { shown: recentlyShown(c), recentCombos: recentlyShownCombos(c) });
   if (current) { seen.push(current.key); if (seen.length > 10) seen.shift(); savePick(c); }
   renderOutfit();
@@ -2643,6 +2754,25 @@ function bind() {
   delegate("lay", "pid", (id) => openPiece(id));
   on("btn-audit", "click", openAudit);
   on("btn-stats", "click", openStats);
+  on("btn-capsule", "click", () => { if (isDemo()) { toast("Ajoute d'abord ton profil."); return; } openCapsule(); });
+  delegate("capsule-sheet", "cap", capsuleAction);
+  delegate("capsule-sheet", "capslot", (v) => { const [row, pos] = v.split(":"); capEdit = capEdit && capEdit.row === row && capEdit.pos === +pos ? null : { row, pos: +pos }; renderCapsule(); });
+  delegate("capsule-sheet", "cappick", (id) => {
+    const rows = capsuleItems(data().capsule); const it = liveItems().find((i) => i.id === id); if (!it || !capEdit) return;
+    rows[capEdit.row][capEdit.pos] = it; capEdit = null; saveCapsule(rows); setTimeout(() => renderCapsule(), 80);
+  });
+  delegate("capsule-sheet", "caplook", (i) => {
+    const rows = capsuleItems(data().capsule); const look = capsuleLooks(rows)[+i]; if (!look) return;
+    // on ajoute les meilleures chaussures pour ce look
+    const shoes = liveItems().filter((x) => x.cat === "chaussures" && !x.dirty && !x.stored && !x.repair);
+    let pieces = look.pieces;
+    if (shoes.length) { const ranked = suggest({ items: liveItems(), feedback: data().feedback, clash: data().clash }, context(), [], { evaluate: shoes.map((sh) => look.pieces.concat(sh)) }) || []; if (ranked[0]) pieces = ranked[0].pieces; }
+    $("capsule-overlay").hidden = true; dayOffset = 0; renderWeather(); renderControls(); showTab("today");
+    current = { key: comboKey(pieces.filter((p) => p.cat !== "accessoire")), pieces, reasons: ["Look n° " + (+i + 1) + " de ta capsule."], ai: false, title: "" };
+    seen.push(current.key); savePick(context()); renderOutfit();
+    toast("Look n° " + (+i + 1) + " : touche « Je la porte » pour le valider.");
+  });
+  on("capsule-overlay", "click", (e) => { if (e.target === $("capsule-overlay")) $("capsule-overlay").hidden = true; });
   on("btn-tag-all", "click", () => { if (isDemo()) { toast("Ajoute d'abord ton profil."); return; } if (!tagState || !tagState.busy) tagState = null; renderTagSheet(); $("tag-overlay").hidden = false; });
   delegate("tag-sheet", "tg", (v) => { if (v === "close") $("tag-overlay").hidden = true; else if (v === "run") runTagging(); else if (v === "apply") applyTagging(); });
   delegate("tag-sheet", "tgi", (id) => { const p = tagState.props.find((x) => x.id === id); if (p) { p.on = !p.on; renderTagSheet(); } });
