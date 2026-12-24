@@ -169,7 +169,12 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
   // au-delà de 48 pièces, on garde celles de la saison et de l'occasion pour que la planche reste lisible
   if (clean.length > 48) {
     const fit = (i) => (!(i.seasons || []).length || i.seasons.includes(ctx.season)) && (!(i.occ || []).length || i.occ.includes(ctx.occ));
-    clean = clean.filter(fit).concat(clean.filter((i) => !fit(i))).slice(0, 48);
+    // chacune des catégories à tour de rôle, les pièces oubliées d'abord : sinon ce sont toujours les mêmes 48
+    const age = (i) => daysBetween(i.lastWorn, ctx.day) ?? 999;
+    const byCat = CATS.map((c) => clean.filter((i) => i.cat === c.id).sort((a, b) => fit(b) - fit(a) || age(b) - age(a)));
+    const picked = [];
+    for (let r = 0; picked.length < 48 && byCat.some((l) => l.length > r); r++) for (const l of byCat) if (l[r] && picked.length < 48) picked.push(l[r]);
+    clean = picked;
   }
   startLog("Tenues", { pieces: clean.length, total: items.length });
   let sheet = null, sheetInfo = { drawn: 0, total: clean.length };
@@ -504,7 +509,7 @@ export async function describeLook(key, blob) {
  * items : toutes les pièces (avec wears = nombre de ports sur 6 mois).
  */
 export async function auditWardrobe(key, { items, prefs, looks = [], loadImage, day }) {
-  const list = items.slice(0, 60);
+  const list = items.slice(0, 150); // la planche photo montre les 48 premières, la liste les décrit toutes
   let sheet = null;
   if (loadImage) { try { sheet = await contactSheet(list.slice(0, 48), loadImage); } catch (e) { sheet = null; } }
   const styleNames = STYLES.filter((s) => (prefs.styles || []).includes(s.id));

@@ -35,9 +35,13 @@ async function fetchHourly(lat, lon, days) {
   const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
     "&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,weather_code" +
     "&timezone=auto&forecast_days=" + days;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error("weather");
-  return (await r.json()).hourly;
+  // au-delà de 8 s, on n'attend plus : l'appli compose avec le réglage manuel
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 8000);
+  try {
+    const r = await fetch(url, { signal: stop.signal });
+    if (!r.ok) throw new Error("weather");
+    return (await r.json()).hourly;
+  } finally { clearTimeout(timer); }
 }
 
 function summarize(h, day) {

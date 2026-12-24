@@ -124,8 +124,9 @@ export function suggest(data, ctx, avoidKeys, opts = {}) {
       if (w.rain || w.snow || cold < 6) s += wm >= 2 ? 1 : -2;
       else if (warm > 24) s += wm <= 2 ? 1 : -2;
     } else if (it.cat === "bas") s -= (home ? 0.6 : 1) * Math.abs(wm - baseTarget); // un jean se porte très bien en hiver
-    if (isBareLegs(it)) { if (cold < 16) s -= 14; else if (cold < 20) s -= home ? 1 : 3; }
     else if (it.cat !== "haut") s -= (home ? 0.8 : 1.8) * Math.abs(wm - baseTarget);
+
+    if (isBareLegs(it)) { if (cold < 16) s -= 14; else if (cold < 20) s -= home ? 1 : 3; }
 
     // saison
     const off = it.seasons && it.seasons.length && !it.seasons.includes(ctx.season);
@@ -356,7 +357,7 @@ export function planTrip(data, days, base) {
   const avoid = [];
   for (const d of days) {
     const ctx = { ...base, ...d, restDays: 0 };
-    const r = suggest(data, ctx, avoid, { noRotation: true, packed, prev, includeStored: true });
+    const r = suggest(data, ctx, avoid, { noRotation: true, packed, prev, includeStored: base.includeStored !== false });
     if (!r) { outfits.push({ day: d.day, pieces: [], reasons: [] }); continue; }
     r.pieces.forEach((p) => packed.add(p.id));
     prev = new Set(r.pieces.map((p) => p.id));
@@ -431,7 +432,7 @@ function explain(c, ctx, info) {
 
 export function missingNote(items, ctx) {
   const homeOnly = (i) => (i.occ || []).length > 0 && i.occ.every((o) => o === "maison");
-  const ok = items.filter((i) => !i.deleted && !i.dirty && i.cat !== "accessoire" && (ctx.occ === "maison" || !homeOnly(i)));
+  const ok = items.filter((i) => !i.deleted && !i.dirty && !i.stored && !i.repair && i.cat !== "accessoire" && (ctx.occ === "maison" || !homeOnly(i)));
   const has = (c) => ok.some((i) => i.cat === c);
   const miss = [];
   if (!has("robe") && !has("haut")) miss.push("un haut");

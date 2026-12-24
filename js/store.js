@@ -50,6 +50,7 @@ export function merge(local, remote) {
     outfits: mergeMap(remote.outfits, local.outfits),
     looks: mergeMap(remote.looks, local.looks),
     clash: mergeMap(remote.clash, local.clash),
+    migr: { ...(remote.migr || {}), ...(local.migr || {}) },
     aiChoices: [...new Map([...(remote.aiChoices || []), ...(local.aiChoices || [])].map((x) => [x.t + x.key, x])).values()].sort((a, b) => a.t - b.t).slice(-30),
     audit: ((local.audit && local.audit.t) || 0) > ((remote.audit && remote.audit.t) || 0) ? local.audit : remote.audit || null,
     capsule: ((local.capsule && local.capsule.t) || 0) > ((remote.capsule && remote.capsule.t) || 0) ? local.capsule : remote.capsule || null,

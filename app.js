@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase, isOpenLayer } from "./js/layers.js";
 
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -25,6 +25,8 @@ let aiBusy = false;
 let dayOffset = new Date().getHours() >= 19 ? 1 : 0;
 let weather = { 0: null, 1: null };
 let weatherError = null;
+/** Lieu choisi mais météo pas encore reçue : on attend avant de composer (sinon la tenue ignore la pluie et le froid). */
+const weatherPending = () => !!settings.loc && !weather[dayOffset] && !weatherError;
 let settings = LS.get("dressing:settings", { loc: null, restDays: 3, manual: { temp: null, rain: false } });
 let mood = "";
 let occOverride = {};          // occasion choisie à la main pour un jour donné
@@ -34,6 +36,8 @@ let editing = null, draft = null;
 let editingProfile = null;
 let editingDay = null, dayDraft = null;
 
+/** Clé d'une tenue sans ses accessoires : c'est elle que le moteur reconnaît pour « J'aime » et « Pas pour moi ». */
+const mainKey = (pieces) => comboKey(pieces.filter((p) => p.cat !== "accessoire"));
 const saveSettings = () => LS.set("dressing:settings", settings);
 const isDemo = () => !sync;
 const data = () => (sync ? doc : demoDoc);
@@ -333,7 +337,7 @@ function renderCapsule(msg) {
     '<p class="hint small">' + (cap.on ? "Les tenues du jour ne piochent que dans ces 9 pièces (plus tes chaussures et accessoires)." : "Active-le pour que les tenues du jour ne piochent que dans ces 9 pièces.") + "</p>";
   html += '<section class="cap-looks"><h3>Les 27 looks</h3><div class="cap-look-grid">' + looks.map((l, i) =>
     '<button type="button" class="cap-look' + (l.issues.length ? " is-bad" : "") + '" data-caplook="' + i + '" title="' + esc(l.issues.length ? "⚠ " + l.issues.join(" ; ") : "Respecte tes règles") + '">' + flatlay(l.pieces, true) + '<span class="cap-look-n">' + (i + 1) + (l.issues.length ? " ⚠" : "") + "</span></button>").join("") + "</div>" +
-    '<p class="hint small">Les looks marqués ⚠ ne respectent pas une de tes règles aujourd\'hui (souvent la météo). Touche un look pour le porter.</p></section>';
+    '<p class="hint small">Les looks marqués ⚠ ne respectent pas une de tes règles aujourd\'hui (souvent la météo). Touche un look pour le mettre en tenue du jour ; s\'il est marqué ⚠, la raison s\'affiche.</p></section>';
   $("capsule-sheet").innerHTML = html;
   hydratePhotos($("capsule-sheet"));
 }
@@ -350,14 +354,18 @@ function capsuleAction(act) {
     const on = !(data().capsule && data().capsule.on);
     mutate((d) => { d.capsule = { ...(d.capsule || {}), on, t: Date.now() }; });
     toast(on ? "Les tenues du jour piochent maintenant dans ta capsule." : "Les tenues du jour reprennent tout le dressing.");
-    setTimeout(() => { renderCapsule(); current = null; seen = []; newSuggestion(false); }, 80);
+    setTimeout(() => { renderCapsule(); const c = context(); if (!wornEntry(c) && !readyPick(c)) { seen = []; newSuggestion(false, true); } }, 80);
   }
 }
 /** Pièces utilisables pour les tenues du jour : la capsule si elle est active. */
-function dailyItems() {
+function dailyItems(c) {
   const all = liveItems(); const cap = data().capsule;
-  if (!cap || !cap.on || !cap.ids) return all;
+  // à la maison ou au sport, la capsule ne s'applique pas
+  if (!cap || !cap.on || !cap.ids || c.occ === "maison" || c.occ === "sport") return all;
   const keep = new Set(Object.values(cap.ids).flat());
+  // plus un seul haut ou bas de la capsule de propre : on reprend tout le dressing en attendant la lessive
+  const ready = (cat) => all.some((i) => keep.has(i.id) && i.cat === cat && !i.dirty && !i.stored && !i.repair);
+  if (!ready("haut") || !ready("bas")) return all;
   return all.filter((i) => keep.has(i.id) || i.cat === "chaussures" || i.cat === "accessoire");
 }
 
@@ -569,8 +577,12 @@ function openProposals() {
 }
 function chooseProposal(i) {
   const o = proposals && proposals.list[+i]; if (!o) return;
+  // la tenue vaut pour le jour demandé, même si on a changé d'onglet « Aujourd'hui / Demain » entre-temps
+  const off = [0, 1].find((d) => dayStr(d) === proposals.day);
+  if (off === undefined) { $("props-overlay").hidden = true; proposals = null; $("btn-props").hidden = true; toast("Ces propositions dataient d'un autre jour : redemande à la styliste."); return; }
+  if (off !== dayOffset) { dayOffset = off; renderWeather(); renderControls(); lastCtxKey = ctxKey(context()); }
   const c = context();
-  current = { key: comboKey(o.pieces), pieces: o.pieces, reasons: o.why, tip: o.tip, title: o.title, ai: true };
+  current = { key: mainKey(o.pieces), pieces: o.pieces, reasons: o.why, tip: o.tip, title: o.title, ai: true, chosen: true };
   seen.push(current.key);
   savePick(c);
   wornKey = null;
@@ -679,7 +691,7 @@ function openPiece(id) {
 function replacePieces(pieces, reasons) {
   const c = context();
   const worn = wornEntry(c);
-  current = { ...current, key: comboKey(pieces), pieces, reasons: reasons || current.reasons, ai: false, title: "" };
+  current = { ...current, key: mainKey(pieces), pieces, reasons: reasons || current.reasons, ai: false, title: "", chosen: true };
   seen.push(current.key);
   if (worn && sync) sync.change((d) => { const h = d.history.find((x) => x.id === worn.id); if (h) { h.items = pieces.map((x) => x.id); h.t = Date.now(); } });
   savePick(c);
@@ -795,7 +807,8 @@ function renderOutfit() {
   $("btn-ai").disabled = aiBusy || !current;
   if (!current) {
     lay.innerHTML = "";
-    const note = missingNote(liveItems(), c);
+    const note = weatherPending() ? "Je regarde la météo avant de composer ta tenue…" : missingNote(liveItems(), c);
+    why.hidden = false;
     why.innerHTML = "<li>" + esc(note || "Pas assez de vêtements pour composer une tenue.") + "</li>";
     ["btn-wear", "btn-other", "btn-like", "btn-dislike"].forEach((id) => ($(id).disabled = true));
     return;
@@ -892,7 +905,7 @@ function recentlyShownCombos(c) {
   return counts;
 }
 
-function newSuggestion(reset) {
+function newSuggestion(reset, fresh = false) {
   let c = context();
   const k = ctxKey(c);
   if (reset || k !== lastCtxKey) seen = [];
@@ -909,12 +922,13 @@ function newSuggestion(reset) {
       mood = p.mood || "";
       c = context(); lastCtxKey = ctxKey(c); renderControls();
     }
-    const kept = restoreFor(c);
+    const kept = fresh ? null : restoreFor(c);
     if (kept) { current = kept; seen.push(kept.key); renderOutfit(); return; }
-    const wk = weekOutfitFor(c);
+    const wk = fresh ? null : weekOutfitFor(c);
     if (wk) { current = wk; seen.push(wk.key); renderOutfit(); savePick(c); return; }
   }
-  const items = dailyItems();
+  if (weatherPending()) { current = null; renderOutfit(); return; }
+  const items = dailyItems(c);
   current = suggest({ items, feedback: data().feedback, clash: data().clash }, c, seen, { shown: recentlyShown(c), recentCombos: recentlyShownCombos(c) });
   if (current) { seen.push(current.key); if (seen.length > 10) seen.shift(); savePick(c); }
   renderOutfit();
@@ -929,7 +943,7 @@ const wsig = (c) => (c.w.rain || c.w.snow ? "pluie" : "sec") + "/" + (c.w.mornin
 /** Tenue incomplète alors que le dressing permettrait mieux (ex. choisie quand il n'y avait qu'un pull). */
 function incomplete(pieces, c) {
   const homeOnly = (i) => (i.occ || []).length > 0 && i.occ.every((o) => o === "maison");
-  const avail = liveItems().filter((i) => !i.dirty && (c.occ === "maison" || !homeOnly(i)));
+  const avail = dailyItems(c).filter((i) => !i.dirty && !i.stored && !i.repair && (c.occ === "maison" || !homeOnly(i)));
   const can = (cat) => avail.some((i) => i.cat === cat);
   const has = (cat) => pieces.some((p) => p.cat === cat);
   const baseOk = has("robe") || (has("haut") && has("bas")) || (!can("robe") && !(can("haut") && can("bas")));
@@ -939,7 +953,7 @@ function incomplete(pieces, c) {
 function restoreFor(c) {
   const byId = new Map(liveItems().map((i) => [i.id, i]));
   const p = (data().picks || {})[c.day];
-  const usable = (ids, allowDirty) => { const ps = ids.map((id) => byId.get(id)); return ps.every((x) => x && (allowDirty || !x.dirty)) ? ps : null; };
+  const usable = (ids, allowDirty) => { const ps = ids.map((id) => byId.get(id)); return ps.every((x) => x && (allowDirty || (!x.dirty && !x.repair))) ? ps : null; };
   // 1. une tenue déjà notée « portée » ce jour-là
   const h = (data().history || []).filter((x) => !x.deleted && x.day === c.day).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
   if (h) {
@@ -952,12 +966,13 @@ function restoreFor(c) {
   // 2. la tenue préparée la veille : on la garde telle quelle (un message signale si la météo a changé)
   if (p && !p.deleted && p.ready) {
     const ps = usable(p.ids, false);
-    if (ps) return { key: comboKey(ps.filter((x) => x.cat !== "accessoire")), pieces: ps, reasons: p.reasons || [], tip: p.tip || "", title: p.title || "", ai: !!p.ai, week: !!p.week };
+    if (ps) return { key: comboKey(ps.filter((x) => x.cat !== "accessoire")), pieces: ps, reasons: p.reasons || [], tip: p.tip || "", title: p.title || "", ai: !!p.ai, week: !!p.week, chosen: !!p.chosen };
   }
   // 3. la tenue proposée plus tôt pour ce jour : elle reste stable même si la météo évolue légèrement
-  if (p && !p.deleted && p.occ === c.occ && (p.mood || "") === (c.mood || "")) {
+  // (sauf si elle avait été composée sans météo et qu'on la connaît maintenant)
+  if (p && !p.deleted && (p.chosen || p.live !== false || !c.live) && p.occ === c.occ && (p.mood || "") === (c.mood || "")) {
     const ps = usable(p.ids, false);
-    if (ps && !incomplete(ps, c)) return { key: comboKey(ps.filter((x) => x.cat !== "accessoire")), pieces: ps, reasons: p.reasons || [], tip: p.tip || "", title: p.title || "", ai: !!p.ai, week: !!p.week };
+    if (ps && (p.chosen || (!incomplete(ps, c) && !ps.some((x) => x.stored)))) return { key: comboKey(ps.filter((x) => x.cat !== "accessoire")), pieces: ps, reasons: p.reasons || [], tip: p.tip || "", title: p.title || "", ai: !!p.ai, week: !!p.week, chosen: !!p.chosen };
   }
   return null;
 }
@@ -965,7 +980,7 @@ function savePick(c) {
   if (!current) return;
   if (sync && !sync.loaded) return; // on attend d'avoir les données à jour avant d'écrire
   const old = (data().picks || {})[c.day];
-  const pick = { ids: current.pieces.map((p) => p.id), occ: c.occ, mood: c.mood || "", wsig: wsig(c), reasons: current.reasons || [], tip: current.tip || "", title: current.title || "", ai: !!current.ai, week: !!current.week, t: Date.now() };
+  const pick = { ids: current.pieces.map((p) => p.id), occ: c.occ, mood: c.mood || "", wsig: wsig(c), reasons: current.reasons || [], tip: current.tip || "", title: current.title || "", ai: !!current.ai, week: !!current.week, chosen: !!current.chosen, live: c.live, t: Date.now() };
   // une tenue préparée la veille le reste, même si on change une pièce
   if (old && !old.deleted && old.ready) { pick.ready = true; pick.readyAt = old.readyAt; pick.readyW = old.readyW; }
   const limit = addDays(dayStr(0), -7);
@@ -979,7 +994,7 @@ function savePick(c) {
 /** Garde la tenue affichée si ses pièces existent toujours, sinon en propose une autre. */
 function refreshOutfit() {
   if (!current || ctxKey(context()) !== lastCtxKey) return newSuggestion(true);
-  if (!wornEntry(context()) && incomplete(current.pieces, context())) return newSuggestion(true);
+  if (!current.chosen && !wornEntry(context()) && incomplete(current.pieces, context())) return newSuggestion(true);
   const map = new Map(liveItems().map((i) => [i.id, i]));
   if (current.pieces.every((p) => map.has(p.id) && (!map.get(p.id).dirty || current.key === wornKey || wornEntry(context())))) {
     current = { ...current, pieces: current.pieces.map((p) => map.get(p.id)) };
@@ -1012,7 +1027,7 @@ async function askAi() {
   const msg = $("outfit-msg");
   if (!key) { showTab("settings"); setTimeout(() => $("ai-key").focus(), 50); toast("Ajoute d'abord ta clé API Anthropic."); return; }
   aiBusy = true; const btn = $("btn-ai"); btn.disabled = true; btn.textContent = "La styliste réfléchit…";
-  const c = context();
+  const c = context(), forSync = sync;
   const allItems = liveItems();
   const items = allItems.filter((i) => !i.stored && !i.repair);
   const byId = new Map(allItems.map((i) => [i.id, i]));
@@ -1046,6 +1061,7 @@ async function askAi() {
       return sync.photoUrl(path).then((u) => fetch(u)).then((r) => r.blob());
     };
     const r = await askStylist(key, { items, ctx: c, weather: weather[dayOffset], prefs: prefs(), clashes, choices, looks: liveLooks(), loadLook: (l) => sync ? sync.photoUrl(l.photo).then((u) => fetch(u)).then((r) => r.blob()) : Promise.resolve(null), liked, disliked, lessons, noPieces, worn, composed, current: current.pieces.map((p) => p.name).join(" + "), loadImage });
+    if (sync !== forSync) throw new AiError("other", "le profil a changé entre-temps");
     msg.hidden = true;
     proposals = { day: c.day, list: r.options.map((o) => ({ ...o, pieces: o.ids.map((id) => byId.get(id)).filter(Boolean) })).filter((o) => o.pieces.length) };
     openProposals();
@@ -1265,7 +1281,7 @@ function openDay(day) {
   if (isDemo()) { toast("Connecte ton dressing pour utiliser l'agenda."); return; }
   editingDay = day;
   const e = (data().agenda || {})[day];
-  dayDraft = e && !e.deleted ? { ...e } : { occ: "travail", important: false, note: "" };
+  dayDraft = e && !e.deleted ? { ...e } : { occ: new Date(day + "T12:00:00").getDay() % 6 === 0 ? weekendOcc() : weekdayOcc(), important: false, note: "" };
   $("day-title").textContent = fmtDay(day);
   $("d-note").value = dayDraft.note || "";
   renderDaySheet();
@@ -1298,7 +1314,7 @@ async function computeWeek() {
     days.push({ day, season: seasonOf(day), occ, w, important: !!(a && a.important), label: fmtDay(day, { weekday: "long", day: "numeric" }) });
   }
   const items = liveItems().map((i) => ({ ...i, dirty: false }));
-  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", styles: prefs().styles || [], styleForce: prefs().styleForce || "equilibre" });
+  const res = planTrip({ items, feedback: data().feedback, clash: data().clash }, days, { mood: "", includeStored: false, styles: prefs().styles || [], styleForce: prefs().styleForce || "equilibre" });
   return {
     start,
     outfits: res.outfits.map((o, i) => ({ day: o.day, label: days[i].label, occ: days[i].occ, ids: o.pieces.map((p) => p.id) })),
@@ -1314,7 +1330,7 @@ function weekOutfitFor(c) {
   const o = w.outfits.find((x) => x.day === c.day); if (!o || o.occ !== c.occ || !o.ids.length) return null;
   const byId = new Map(liveItems().map((i) => [i.id, i]));
   const pieces = o.ids.map((id) => byId.get(id));
-  if (pieces.some((p) => !p || p.dirty)) return null;
+  if (pieces.some((p) => !p || p.dirty || p.repair || p.stored)) return null;
   const main = pieces.filter((p) => p.cat !== "accessoire");
   const wd = (w.wx || {})[c.day];
   return { key: comboKey(main), pieces, week: true,
@@ -1652,7 +1668,7 @@ function renderLooks() {
 async function addLooks(files) {
   if (isDemo()) { toast("Ajoute d'abord ton profil : les looks sont rangés dans ton dépôt privé."); return; }
   const st = $("look-status"); const key = aiKey();
-  let n = 0;
+  let n = 0, ok = 0;
   for (const f of files) {
     n++; st.hidden = false; st.textContent = "Ajout du look " + n + " sur " + files.length + "…";
     try {
@@ -1660,10 +1676,11 @@ async function addLooks(files) {
       const id = uid();
       const photo = await sync.uploadPhoto(blob, id, "", "photos/looks/");
       sync.change((d) => { d.looks = d.looks || {}; d.looks[id] = { photo, desc: "", note: "", t: Date.now() }; });
+      ok++;
       if (key) describeLook(key, blob).then((desc) => { if (desc) sync.change((d) => { if (d.looks && d.looks[id]) { d.looks[id].desc = desc; d.looks[id].t = Date.now(); } }); }).catch(() => {});
     } catch (e) { toast("Un look n'a pas pu être ajouté. Vérifie la connexion."); }
   }
-  st.textContent = files.length > 1 ? files.length + " looks ajoutés." : "Look ajouté.";
+  st.textContent = !ok ? "Aucun look n'a pu être ajouté." : ok > 1 ? ok + " looks ajoutés." : "Look ajouté.";
   setTimeout(() => (st.hidden = true), 2500);
 }
 
@@ -1743,7 +1760,7 @@ function renderOutfits() {
 function wearPieces(pieces, reason) {
   showTab("today");
   const c = context();
-  current = { key: comboKey(pieces.filter((p) => p.cat !== "accessoire")), pieces, reasons: [reason] };
+  current = { key: comboKey(pieces.filter((p) => p.cat !== "accessoire")), pieces, reasons: [reason], chosen: true };
   seen = [current.key]; lastCtxKey = ctxKey(c); wornKey = null;
   renderOutfit(); savePick(c);
   toast(dayOffset === 0 ? "C'est ta tenue du jour." : "C'est ta tenue de demain.");
@@ -2161,6 +2178,7 @@ function activate(id) {
   sync = null; doc = null;
   const p = getProfiles().find((x) => x.id === id);
   setActiveId(p ? p.id : null);
+  occOverride = {}; mood = ""; proposals = null; tagState = null; $("btn-props").hidden = true; $("why-box").hidden = true;
   current = null; seen = []; pickReady = !!(p && LS.get("dressing:data:" + p.id, null));
   if (p) {
     sync = new Sync(p, { onData: (d) => { doc = d; renderAfterData(); }, onStatus });
@@ -2250,7 +2268,9 @@ async function loadWeather(force) {
     LS.set(key, { at: Date.now(), days: [d0, d1] });
   } catch (e) {
     weatherError = e;
-    if (cached && cached.days[0] && cached.days[0].day === dayStr(0)) weather = { 0: cached.days[0], 1: cached.days[1] };
+    const old = (cached && cached.days) || [];
+    if (old[0] && old[0].day === dayStr(0)) weather = { 0: old[0], 1: old[1] };
+    else if (old[1] && old[1].day === dayStr(0)) weather = { 0: old[1], 1: null }; // la prévision faite hier pour aujourd'hui
     else if (!weather[0] || weather[0].day !== dayStr(0)) weather = { 0: null, 1: null };
   }
   renderWeather(); renderControls(); refreshOutfit();
@@ -2261,7 +2281,7 @@ async function useGeo() {
   try {
     const p = await locate();
     settings.loc = { ...p, name: "Ma position" };
-    saveSettings(); renderSettings(); weather = { 0: null, 1: null }; loadWeather(true);
+    saveSettings(); renderSettings(); weather = { 0: null, 1: null }; weatherError = null; loadWeather(true);
   } catch (e) {
     toast(e && e.code === 1 ? "Position refusée. Choisis une ville dans Réglages." : "Position introuvable. Choisis une ville dans Réglages.");
   }
@@ -2278,7 +2298,7 @@ function openItem(it) {
   // en création, tout ce qui n'a pas été touché à la main est deviné ; en modification, rien ne bouge tout seul
   draft.touched = new Set(it ? ["cat", "acc", "warmth", "material", "pattern", "rain", "styles", "occ", "seasons", "color"] : []);
   // catégorie de départ : celle du filtre ; le nom peut la changer (« Jean… » → Bas)
-  if (!it) draft.defaultCat = catFilter !== "tous" && catFilter !== "maison" && catFilter !== "trier" ? catFilter : "haut";
+  if (!it) draft.defaultCat = CATS.some((x) => x.id === catFilter) ? catFilter : "haut";
   if (!it) autoFill();
   $("f-more").open = false;
   $("item-title").textContent = it ? (it.wish ? "Modifier l'envie" : "Modifier") : "Nouveau vêtement";
@@ -2294,7 +2314,7 @@ function openItem(it) {
   $("btn-camera").hidden = !cameraSupported();
   renderItemSheet();
   $("btn-save-next").hidden = !!it;
-  $("btn-with").hidden = !it;
+  $("btn-with").hidden = !it || !!it.wish;
   $("item-overlay").hidden = false;
   $("item-form").scrollTop = 0;
 }
@@ -2768,9 +2788,9 @@ function bind() {
     let pieces = look.pieces;
     if (shoes.length) { const ranked = suggest({ items: liveItems(), feedback: data().feedback, clash: data().clash }, context(), [], { evaluate: shoes.map((sh) => look.pieces.concat(sh)) }) || []; if (ranked[0]) pieces = ranked[0].pieces; }
     $("capsule-overlay").hidden = true; dayOffset = 0; renderWeather(); renderControls(); showTab("today");
-    current = { key: comboKey(pieces.filter((p) => p.cat !== "accessoire")), pieces, reasons: ["Look n° " + (+i + 1) + " de ta capsule."], ai: false, title: "" };
+    current = { key: comboKey(pieces.filter((p) => p.cat !== "accessoire")), pieces, reasons: ["Look n° " + (+i + 1) + " de ta capsule."], ai: false, title: "", chosen: true };
     seen.push(current.key); savePick(context()); renderOutfit();
-    toast("Look n° " + (+i + 1) + " : touche « Je la porte » pour le valider.");
+    toast("Look n° " + (+i + 1) + (look.issues.length ? " ⚠ " + look.issues.join(" ; ") + "." : " : touche « Je la porte » pour le valider."));
   });
   on("capsule-overlay", "click", (e) => { if (e.target === $("capsule-overlay")) $("capsule-overlay").hidden = true; });
   on("btn-tag-all", "click", () => { if (isDemo()) { toast("Ajoute d'abord ton profil."); return; } if (!tagState || !tagState.busy) tagState = null; renderTagSheet(); $("tag-overlay").hidden = false; });
@@ -2866,7 +2886,7 @@ function bind() {
         const r = res[+b.dataset.city];
         settings.loc = { lat: +r.lat.toFixed(3), lon: +r.lon.toFixed(3), name: r.name };
         saveSettings(); $("city-results").innerHTML = ""; $("city-input").value = "";
-        renderSettings(); weather = { 0: null, 1: null }; loadWeather(true);
+        renderSettings(); weather = { 0: null, 1: null }; weatherError = null; loadWeather(true);
         toast("Météo de " + r.name + ".");
       };
     } catch (ex) { $("city-results").innerHTML = '<span class="note">Recherche impossible pour l\'instant. Vérifie ta connexion.</span>'; }
@@ -2941,13 +2961,38 @@ function bind() {
     $("with-overlay").hidden = true; $("compose-overlay").hidden = true; $("saved-overlay").hidden = true;
     if (!$("tripview-overlay").hidden) { $("tripview-overlay").hidden = true; openTripId = null; }
   });
+  // bouton « retour » d'Android (ou geste) : il ferme le volet ouvert au lieu de quitter l'appli
+  const openSheets = () => [...document.querySelectorAll(".overlay")].filter((o) => !o.hidden);
+  const closeSheet = (o) => {
+    if (o.id === "item-overlay") closeItem();
+    else if (o.id === "batch-overlay") { if (!(batch && batch.saving)) closeBatch(); }
+    else { o.hidden = true; if (o.id === "tripview-overlay") openTripId = null; }
+  };
+  let backArmed = false, leaving = false; // leaving : on annule nous-mêmes l'entrée d'historique
+  const armBack = () => {
+    if (leaving) return;
+    const any = openSheets().length > 0;
+    if (any && !backArmed) { backArmed = true; history.pushState({ sheet: 1 }, ""); }
+    else if (!any && backArmed) { backArmed = false; if (history.state && history.state.sheet) { leaving = true; history.back(); } }
+  };
+  const mo = new MutationObserver(() => setTimeout(armBack, 0));
+  document.querySelectorAll(".overlay").forEach((o) => mo.observe(o, { attributes: true, attributeFilter: ["hidden"] }));
+  window.addEventListener("popstate", () => {
+    if (leaving) { leaving = false; armBack(); return; }
+    if (!backArmed) return;
+    backArmed = false;
+    if (!$("camera").hidden) { const x = $("camera").querySelector("[data-cam-close], #cam-close, #cam-cancel"); if (x) x.click(); setTimeout(armBack, 0); return; }
+    const list = openSheets(); if (list.length) closeSheet(list[list.length - 1]);
+    setTimeout(armBack, 0); // un autre volet encore ouvert : le prochain « retour » le fermera
+  });
   let shownDay = dayStr(0);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     if (dayStr(0) !== shownDay) {
       shownDay = dayStr(0);
       dayOffset = new Date().getHours() >= 19 ? 1 : 0;
-      occOverride = {}; mood = ""; current = null;
+      occOverride = {}; mood = ""; current = null; seen = []; proposals = null; $("btn-props").hidden = true;
+      weather = { 0: null, 1: null }; weatherError = null; // celle d'hier ne vaut plus
       renderAll();
     }
     if (sync) sync.sync();

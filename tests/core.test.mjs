@@ -389,3 +389,23 @@ test("strong style preference keeps several distinct outfit alternatives", async
   assert.equal(new Set(results.map(result => result.key)).size, 5);
   assert.ok(results.every(result => result.style.score > 0));
 });
+
+test("la chaleur d'un pantalon n'est comptée qu'une fois (règle du short)", async () => {
+  const { suggest } = await import("../js/engine.js");
+  const top = item("top", "haut", { warmth: 3, name: "Pull" });
+  const score = (warmth) => { const b = item("b" + warmth, "bas", { warmth, name: "Pantalon" }); return suggest({ items: [top, b], feedback: {}, clash: {} }, ctx({ restDays: 0 }), [], { evaluate: [[top, b]] })[0].score; };
+  assert.ok(Math.abs((score(3) - score(2)) - 1) < 0.01);
+});
+
+test("la semaine n'utilise pas les pièces rangées, la valise si", async () => {
+  const { planTrip } = await import("../js/engine.js");
+  const items = [item("t", "haut", { stored: true }), item("t2", "haut"), item("b", "bas"), item("s", "chaussures")];
+  const days = Array.from({ length: 4 }, (_, i) => ({ ...ctx(), day: "2026-01-1" + i }));
+  const used = (o) => planTrip({ items, feedback: {}, clash: {} }, days, { styles: [], ...o }).packed.some((p) => p.id === "t");
+  assert.equal(used({ includeStored: false }), false);
+  assert.equal(used({}), true);
+});
+
+test("la migration des manteaux est conservée à la fusion", () => {
+  assert.equal(merge({ ...emptyDoc(), migr: { manteau: 1 } }, emptyDoc()).migr.manteau, 1);
+});
