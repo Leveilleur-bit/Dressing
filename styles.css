@@ -615,3 +615,9 @@ h2 { font-size: 1.48rem; line-height: 1.15; }
 .cap-look { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 4px; cursor: pointer; }
 .cap-look.is-bad { opacity: .45; }
 .cap-look-n { position: absolute; top: 4px; left: 6px; font-size: .68rem; font-variant-numeric: tabular-nums; color: var(--paper-ink); opacity: .7; }
+
+/* parler à la styliste */
+.ask-box, .ask-again { display: grid; gap: 8px; }
+.ask-box .chip { font-size: .85rem; padding: 6px 11px; }
+.ask-again { border-top: 1px solid var(--line); padding-top: 14px; }
+.ask-echo { margin: 0; font-weight: 600; }

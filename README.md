@@ -91,6 +91,7 @@ Sur un appareil partagé, on peut ajouter les deux profils et passer de l'un à 
 
 La même clé sert à trois choses, chacune à environ 1 centime :
 
+- **Parler à la styliste** : un champ libre avant la demande (« plus habillé, j'ai un repas », « autour de mon pull vert ») et, après ses 3 idées, un autre pour lui dire quoi changer ;
 - **Demander à la styliste** : 3 tenues au choix (la sûre, la plus osée, la redécouverte), et ton choix lui apprend ton goût ; elle reçoit la liste des vêtements, la météo, les styles choisis et une planche photo numérotée de toutes les pièces, pour juger les vraies couleurs et matières (environ 2 centimes). Elle reçoit aussi tes tenues réellement portées, celles que tu as composées, celles que tu aimes ou refuses avec leur raison, pour s'adapter à ton goût ;
 - **Reconnaître le vêtement** : la photo détourée du vêtement est envoyée pour remplir la fiche (nom, catégorie, couleur, matière, saisons…) ; c'est automatique quand on ajoute une photo et que le nom est encore vide ;
 - **Photographier l'étiquette** : la photo de l'étiquette est envoyée pour lire la marque, la taille, la composition et l'entretien ; elle n'est pas conservée.

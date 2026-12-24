@@ -12,7 +12,7 @@ import { detectColor } from "./js/colorid.js";
 import { removeBackground, onCutProgress } from "./js/cutout.js";
 import { layerOf, yearRoundBase, isOpenLayer } from "./js/layers.js";
 
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -560,9 +560,22 @@ function adaptReady() {
 
 // ---------------- LES 3 PROPOSITIONS DE LA STYLISTE ----------------
 let proposals = null; // {day, list: [{angle, title, why, tip, pieces}]}
+const ASK_IDEAS = ["Plus habillé", "Plus décontracté", "Bien chaud", "Sans noir", "Avec de la couleur"];
+/** Un appui ajoute l'idée au champ, un second la retire. */
+function toggleAsk(input, text) {
+  const parts = input.value.split(",").map((x) => x.trim()).filter(Boolean);
+  const i = parts.findIndex((x) => normTxt(x) === normTxt(text));
+  if (i >= 0) parts.splice(i, 1); else parts.push(parts.length ? text[0].toLowerCase() + text.slice(1) : text);
+  input.value = parts.join(", ").slice(0, 200);
+}
+const askChips = (input) => { const on = input.value.split(",").map((x) => normTxt(x.trim())); return ASK_IDEAS.map((t) => '<button type="button" class="chip" data-ask="' + esc(t) + '" aria-pressed="' + on.includes(normTxt(t)) + '">' + esc(t) + "</button>").join(""); };
+const renderAskChips = () => { $("ask-chips").innerHTML = askChips($("ai-ask")); };
+
 function openProposals() {
   if (!proposals || !proposals.list.length) return;
   $("props-sheet").innerHTML = '<div class="sheet-head"><div><span class="label">La styliste propose</span><h2>' + proposals.list.length + ' idées pour ' + (proposals.day === dayStr(0) ? "aujourd'hui" : "demain") + '</h2></div><button class="x" type="button" data-pr="close" aria-label="Fermer">✕</button></div>' +
+    (proposals.ask ? '<p class="ask-echo">Ta demande : « ' + esc(proposals.ask) + " »</p>" : "") +
+    (proposals.answer ? '<p class="note">' + esc(proposals.answer) + "</p>" : "") +
     '<p class="hint">Choisis celle qui te plaît : ton choix lui apprend ton goût.</p>' +
     proposals.list.map((o, i) => { const issues = checkOutfit(o.pieces, context(), data()); return '<article class="prop">' +
       '<div class="prop-head"><span class="tag">' + esc(o.angle) + '</span><strong>' + esc(o.title) + "</strong></div>" +
@@ -570,7 +583,10 @@ function openProposals() {
       flatlay(o.pieces.slice().sort((a, b) => ({ manteau: 0, veste: 0, haut: 1, robe: 1, bas: 2, chaussures: 3 }[a.cat] ?? 4) - ({ manteau: 0, veste: 0, haut: 1, robe: 1, bas: 2, chaussures: 3 }[b.cat] ?? 4)), true) +
       '<p class="prop-pieces">' + esc(o.pieces.map((p) => p.name).join(" · ")) + "</p>" +
       '<ul class="why">' + o.why.map((w) => "<li>" + esc(w) + "</li>").join("") + (o.tip ? "<li>Astuce : " + esc(o.tip) + "</li>" : "") + "</ul>" +
-      '<button class="btn primary block" type="button" data-pr="' + i + '">Je prends celle-ci</button></article>'; }).join("");
+      '<button class="btn primary block" type="button" data-pr="' + i + '">Je prends celle-ci</button></article>'; }).join("") +
+    '<form class="ask-again" id="ask-again"><label class="label" for="ai-ask2">Pas tout à fait ça ? Dis-lui quoi changer</label>' +
+    '<input type="text" id="ai-ask2" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="ex. la 1re, mais avec des bottines">' +
+    '<button class="btn block" type="submit" id="btn-ask2">Redemander 3 idées</button><p class="note" id="ask2-msg" hidden></p></form>';
   hydratePhotos($("props-sheet"));
   $("props-overlay").hidden = false; $("props-sheet").scrollTop = 0;
   $("btn-props").hidden = false;
@@ -590,7 +606,7 @@ function chooseProposal(i) {
   mutate((d) => {
     const rejected = proposals.list.filter((x) => x !== o).map((x) => x.pieces.map((p) => p.id));
     d.aiChoices = (d.aiChoices || []).concat({
-      key: current.key, angle: o.angle, over, rejected,
+      key: current.key, angle: o.angle, over, rejected, ask: proposals.ask || "",
       context: {
         occ: c.occ, season: c.season, mood: c.mood || "",
         styles: c.styles || [], styleForce: c.styleForce,
@@ -600,6 +616,7 @@ function chooseProposal(i) {
     }).slice(-30);
   });
   $("props-overlay").hidden = true;
+  $("ai-ask").value = ""; renderAskChips();
   renderOutfit();
   toast("« " + o.angle + " » retenue.");
 }
@@ -1021,12 +1038,16 @@ function unwearCurrent() {
 }
 
 
-async function askAi() {
-  if (!current) return;
+/** again : nouvelle demande depuis les propositions affichées (la styliste reçoit aussi ses idées précédentes). */
+async function askAi(again = "") {
+  if (!current || aiBusy) return;
+  const ask = (again || $("ai-ask").value).trim().slice(0, 200);
+  const before = again && proposals ? { ask: (proposals.thread || []).slice(-3).join(" », puis « "), ids: proposals.list.flatMap((o) => o.pieces.map((p) => p.id)), list: proposals.list.map((o, i) => (i + 1) + ". " + o.angle + " : " + o.pieces.map((p) => p.name).join(" + ")) } : null;
   const key = aiKey();
   const msg = $("outfit-msg");
   if (!key) { showTab("settings"); setTimeout(() => $("ai-key").focus(), 50); toast("Ajoute d'abord ta clé API Anthropic."); return; }
   aiBusy = true; const btn = $("btn-ai"); btn.disabled = true; btn.textContent = "La styliste réfléchit…";
+  if (again) { $("btn-ask2").disabled = true; $("btn-ask2").textContent = "La styliste réfléchit…"; $("ask2-msg").hidden = true; }
   const c = context(), forSync = sync;
   const allItems = liveItems();
   const items = allItems.filter((i) => !i.stored && !i.repair);
@@ -1060,10 +1081,10 @@ async function askAi() {
       if (!path || !sync) return Promise.resolve(null);
       return sync.photoUrl(path).then((u) => fetch(u)).then((r) => r.blob());
     };
-    const r = await askStylist(key, { items, ctx: c, weather: weather[dayOffset], prefs: prefs(), clashes, choices, looks: liveLooks(), loadLook: (l) => sync ? sync.photoUrl(l.photo).then((u) => fetch(u)).then((r) => r.blob()) : Promise.resolve(null), liked, disliked, lessons, noPieces, worn, composed, current: current.pieces.map((p) => p.name).join(" + "), loadImage });
+    const r = await askStylist(key, { items, ask, before, unavailable: allItems.filter((i) => i.dirty || i.stored || i.repair).map((i) => i.name + (i.repair ? " (à réparer)" : i.dirty ? " (au sale)" : " (rangée)")), ctx: c, weather: weather[dayOffset], prefs: prefs(), clashes, choices, looks: liveLooks(), loadLook: (l) => sync ? sync.photoUrl(l.photo).then((u) => fetch(u)).then((r) => r.blob()) : Promise.resolve(null), liked, disliked, lessons, noPieces, worn, composed, current: current.pieces.map((p) => p.name).join(" + "), loadImage });
     if (sync !== forSync) throw new AiError("other", "le profil a changé entre-temps");
     msg.hidden = true;
-    proposals = { day: c.day, list: r.options.map((o) => ({ ...o, pieces: o.ids.map((id) => byId.get(id)).filter(Boolean) })).filter((o) => o.pieces.length) };
+    proposals = { day: c.day, ask, thread: (again && proposals ? proposals.thread || [] : []).concat(ask || []), answer: r.answer || "", list: r.options.map((o) => ({ ...o, pieces: o.ids.map((id) => byId.get(id)).filter(Boolean) })).filter((o) => o.pieces.length) };
     openProposals();
   } catch (e) {
     const k = e instanceof AiError ? e.kind : "other";
@@ -1076,7 +1097,9 @@ async function askAi() {
       format: "La réponse de la styliste n'était pas exploitable (" + e.message + "). Réessaie."
     }[k] || "La demande n'a pas abouti (" + e.message + ").";
     msg.hidden = false;
+    if (again && $("ask2-msg")) { $("ask2-msg").textContent = msg.textContent; $("ask2-msg").hidden = false; }
   }
+  if ($("btn-ask2")) { $("btn-ask2").disabled = false; $("btn-ask2").textContent = "Redemander 3 idées"; }
   aiBusy = false; btn.textContent = "Demander à la styliste"; btn.disabled = !current;
 }
 
@@ -2178,6 +2201,7 @@ function activate(id) {
   sync = null; doc = null;
   const p = getProfiles().find((x) => x.id === id);
   setActiveId(p ? p.id : null);
+  $("ai-ask").value = ""; renderAskChips();
   occOverride = {}; mood = ""; proposals = null; tagState = null; $("btn-props").hidden = true; $("why-box").hidden = true;
   current = null; seen = []; pickReady = !!(p && LS.get("dressing:data:" + p.id, null));
   if (p) {
@@ -2609,7 +2633,12 @@ function bind() {
   on("btn-other", "click", () => newSuggestion(false));
   on("btn-wear", "click", () => { if (dayOffset === 1 && !wornEntry(context())) toggleReady(); else wearCurrent(); });
   on("ready-box", "click", (e) => { const b = e.target.closest("[data-ready]"); if (!b) return; if (b.dataset.ready === "adapt") adaptReady(); else if (b.dataset.ready === "keep") keepReady(); else if (b.dataset.ready === "undo") toggleReady(); });
-  on("btn-ai", "click", askAi);
+  on("btn-ai", "click", () => askAi());
+  renderAskChips();
+  delegate("ask-chips", "ask", (t) => { toggleAsk($("ai-ask"), t); renderAskChips(); });
+  on("ai-ask", "input", renderAskChips);
+  on("ai-ask", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); askAi(); } });
+  on("props-sheet", "submit", (e) => { e.preventDefault(); const v = $("ai-ask2").value.trim(); if (!v) { $("ai-ask2").focus(); return; } $("ai-ask2").blur(); askAi(v); });
   on("btn-like", "click", () => {
     if (!current) return;
     const fb = (data().feedback || {})[current.key];
@@ -2991,6 +3020,7 @@ function bind() {
     if (dayStr(0) !== shownDay) {
       shownDay = dayStr(0);
       dayOffset = new Date().getHours() >= 19 ? 1 : 0;
+      $("ai-ask").value = ""; renderAskChips();
       occOverride = {}; mood = ""; current = null; seen = []; proposals = null; $("btn-props").hidden = true;
       weather = { 0: null, 1: null }; weatherError = null; // celle d'hier ne vaut plus
       renderAll();

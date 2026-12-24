@@ -22,6 +22,7 @@ export function formatStylistChoices(history = [], items = []) {
     const alternatives = rejected.length ? rejected.join(" / ") : legacy.join(" / ");
     const context = choice.context && typeof choice.context === "object" ? choice.context : {};
     const contextParts = [
+      clean(choice.ask, 200) ? "à sa demande « " + clean(choice.ask, 200) + " »" : "",
       clean(context.occ) ? "occasion " + clean(context.occ, 50) : "",
       clean(context.season) ? "saison " + clean(context.season, 30) : "",
       clean(context.mood) ? "envie " + clean(context.mood, 50) : "",
@@ -163,7 +164,7 @@ function describeItem(it, day, num) {
 /**
  * Demande une tenue. Renvoie {ids, title, why:[], tip}.
  */
-export async function askStylist(key, { items, ctx, weather, prefs, clashes = [], looks = [], loadLook, choices = [], liked = [], disliked = [], lessons = [], noPieces = [], worn = [], composed = [], current, loadImage }) {
+export async function askStylist(key, { items, ask = "", before = null, unavailable = [], ctx, weather, prefs, clashes = [], looks = [], loadLook, choices = [], liked = [], disliked = [], lessons = [], noPieces = [], worn = [], composed = [], current, loadImage }) {
   const homeOnly = (i) => (i.occ || []).length > 0 && i.occ.every((o) => o === "maison");
   let clean = items.filter((i) => !i.dirty && (ctx.occ === "maison" || !homeOnly(i)));
   // au-delà de 48 pièces, on garde celles de la saison et de l'occasion pour que la planche reste lisible
@@ -171,12 +172,16 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     const fit = (i) => (!(i.seasons || []).length || i.seasons.includes(ctx.season)) && (!(i.occ || []).length || i.occ.includes(ctx.occ));
     // chacune des catégories à tour de rôle, les pièces oubliées d'abord : sinon ce sont toujours les mêmes 48
     const age = (i) => daysBetween(i.lastWorn, ctx.day) ?? 999;
-    const byCat = CATS.map((c) => clean.filter((i) => i.cat === c.id).sort((a, b) => fit(b) - fit(a) || age(b) - age(a)));
+    const plain = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const words = plain(ask + " " + ((before && before.ask) || "")).split(/[^a-z0-9]+/).filter((x) => x.length > 3);
+    const shown = new Set((before && before.ids) || []);
+    const cited = (i) => (shown.has(i.id) ? 10 : 0) + words.filter((x) => plain(i.name).includes(x.replace(/s$/, ""))).length; // les pièces dont tu parles passent devant
+    const byCat = CATS.map((c) => clean.filter((i) => i.cat === c.id).sort((a, b) => cited(b) - cited(a) || fit(b) - fit(a) || age(b) - age(a)));
     const picked = [];
     for (let r = 0; picked.length < 48 && byCat.some((l) => l.length > r); r++) for (const l of byCat) if (l[r] && picked.length < 48) picked.push(l[r]);
     clean = picked;
   }
-  startLog("Tenues", { pieces: clean.length, total: items.length });
+  startLog(ask ? "Tenues sur demande" : "Tenues", { pieces: clean.length, total: items.length });
   let sheet = null, sheetInfo = { drawn: 0, total: clean.length };
   if (loadImage) { try { sheet = await contactSheet(clean, loadImage, sheetInfo); } catch (e) { sheet = null; sheetInfo.error = String(e.message || e); } }
   if (curLog) curLog.photos = sheet ? (sheetInfo.drawn || 0) + " photo" + ((sheetInfo.drawn || 0) > 1 ? "s" : "") + " sur " + sheetInfo.total + " pièces" : "planche impossible" + (sheetInfo.error ? " (" + sheetInfo.error + ")" : "");
@@ -202,6 +207,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     "- Quand une sous-couche dépasse (col, bas, poignets), elle compte dans les 3 couleurs : choisis-la neutre ou dans la même famille.",
     "Ajoute un à trois accessoires listés (sac, écharpe, bonnet, ceinture, bijou…) quand ils complètent bien la tenue ou que le froid les demande.",
     "Respecte strictement la météo, l'occasion et la saison. Une pièce dont la liste « occasions » est renseignée ne doit être utilisée que si elle contient l'occasion du jour ; si aucune combinaison complète n'est possible, choisis le compromis le plus proche et signale clairement la limite. Évite les pièces portées ces derniers jours et ne réutilise pas une tenue déjà portée ou refusée à l'identique.",
+    ask ? "DEMANDE DU JOUR : la personne te dit ce qu'elle veut. C'est ta première priorité : les TROIS tenues doivent y répondre, chacune à sa façon. Elle passe avant l'occasion cochée, le style, la rotation, les goûts passés et, si elle le dit clairement, avant les règles d'harmonie. Seuls passent avant elle la météo (ni trop peu couverte, ni sans protection sous la pluie) et les associations à ne jamais proposer. Si elle nomme une pièce de la liste, mets-la dans les trois tenues ; si elle exclut une couleur ou une pièce, elle n'apparaît nulle part. Si une pièce demandée est indisponible ou si le dressing ne permet pas d'y répondre, dis-le dans « reponse » et propose le plus proche." : "",
     "RÈGLES D'HARMONIE, à respecter strictement :",
     "- 3 couleurs au maximum dans toute la tenue, neutres compris (noir, blanc, gris, beige, marine, marron, denim…), dont UNE seule couleur vive.",
     "- Les chaussures et le sac s'accordent avec le reste : pas une nouvelle couleur juste pour eux.",
@@ -215,8 +221,9 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
        equilibre: "Le style doit être lisible dans chaque tenue grâce à au moins deux indices concordants quand le dressing le permet (coupe, couleur, matière, détail ou association signature). Si plusieurs styles sont sélectionnés, privilégie une interprétation cohérente plutôt qu'un mélange forcé. Explique les indices précis." })[ctx.styleForce] || "Le style doit être lisible dans chaque tenue grâce à des indices concrets du dressing. Explique lesquels sans inventer de pièce.",
     "Les tenues réellement portées, composées à la main et aimées montrent le goût réel de la personne : reprends leurs associations de couleurs, de formes et de niveau d'habillé, sans les copier telles quelles. Tiens compte des raisons de refus.",
     "JUSTIFICATION DE STYLISTE : chaque raison doit être concrète et vérifiable dans le dressing ou le contexte du jour (ex. contraste précis, matière, coupe, rappel de couleur, chaleur adaptée, pièce longtemps délaissée). Évite les compliments vagues comme « très joli » ou « parfait ». N'invente jamais une matière, une coupe, une couleur ou une propriété absente des descriptions/photos.\n" +
-    "Donne ta réponse avec l'outil proposer_tenues : pour chaque tenue, l'angle, les numéros des pièces, un titre de 4 à 6 mots, 2 à 4 raisons courtes et une astuce de portage (ou chaîne vide)."
-  ].join("\n");
+    "Donne ta réponse avec l'outil proposer_tenues : pour chaque tenue, l'angle, les numéros des pièces, un titre de 4 à 6 mots, 2 à 4 raisons courtes et une astuce de portage (ou chaîne vide)." +
+    (ask ? " Dans « reponse », réponds à la demande en une phrase de 25 mots maximum, en tutoyant la personne." : "")
+  ].filter(Boolean).join("\n");
 
   const user = [
     `Jour : ${new Date(ctx.day + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} (${label(SEASONS, ctx.season).toLowerCase()}).`,
@@ -233,7 +240,10 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
     choices.length ? "Ses choix parmi tes propositions précédentes (ce qu'elle préfère vraiment). Compare les pièces et les silhouettes retenues aux alternatives. Repère les préférences concrètes (couleurs, coupes, proportions, matières, niveau d'habillé). Une préférence répétée dans plusieurs choix est un signal fort ; un choix isolé est une piste à tester, pas une règle. Si les choix divergent, cherche ce qui dépend du contexte (météo, occasion, humeur) au lieu de conclure à une contradiction. Réutilise les préférences sans reproduire systématiquement le même look :\n" + choices.map((l) => "- " + l).join("\n") : "",
     lessons.length ? "Raisons de refus qui reviennent, à corriger en priorité : " + lessons.join(", ") + "." : "",
     noPieces.length ? "Pièces que la personne n'aime pas porter (à éviter sauf si indispensable) : " + noPieces.join(", ") + "." : "",
-    current ? `L'appli proposait déjà : ${current}. Propose autre chose si tu peux faire mieux, sinon améliore-la.` : "",
+    before ? "Tes trois propositions précédentes" + (before.ask ? " (pour la demande « " + before.ask + " »)" : "") + ", que la personne veut ajuster ; garde ce qu'elle ne critique pas :\n" + before.list.join("\n") : "",
+    ask ? "DEMANDE DU JOUR, à suivre en priorité : « " + ask + " »" : "",
+    ask && unavailable.length ? "Pièces indisponibles en ce moment (ne pas les proposer) : " + unavailable.slice(0, 40).join(", ") + "." : "",
+    current && !ask ? `L'appli proposait déjà : ${current}. Propose autre chose si tu peux faire mieux, sinon améliore-la.` : "",
     "Pièces disponibles (propres) :",
     clean.map((it, i) => describeItem(it, ctx.day, i + 1)).join("\n")
   ].filter(Boolean).join("\n\n");
@@ -258,7 +268,7 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
   let out;
   try { out = await structured(key, {
     system, content, name: "proposer_tenues", description: "Propose trois tenues composées de pièces du dressing.", maxTokens: 4000,
-    schema: { type: "object", required: ["tenues"], properties: { tenues: { type: "array", minItems: 1, maxItems: 3, items: tenueSchema } } }
+    schema: { type: "object", required: ["tenues"], properties: { ...(ask ? { reponse: { ...S.str, description: "réponse à la demande, une phrase" } } : {}), tenues: { type: "array", minItems: 1, maxItems: 3, items: tenueSchema } } }
   }); }
   catch (e) { endLog(false, { err: (e.kind ? e.kind + " : " : "") + e.message, looks: lookImgs.length }); throw e; }
   // Lecture tolérante : le modèle renvoie parfois les tenues ou les numéros sous forme de texte
@@ -299,16 +309,16 @@ export async function askStylist(key, { items, ctx, weather, prefs, clashes = []
       const again = await structured(key, {
         system, name: "proposer_tenues", description: "Propose trois tenues composées de pièces du dressing.", maxTokens: 4000,
         content: (Array.isArray(content) ? content : [{ type: "text", text: content }]).concat([{ type: "text", text: "IMPORTANT : dans l'outil proposer_tenues, « tenues » est une liste, et « pieces » est une liste de NOMBRES entiers entre 1 et " + clean.length + " (les numéros entre crochets), par exemple [3, 12, 7, 21]." }]),
-        schema: { type: "object", required: ["tenues"], properties: { tenues: { type: "array", minItems: 1, maxItems: 3, items: tenueSchema } } }
+        schema: { type: "object", required: ["tenues"], properties: { ...(ask ? { reponse: { ...S.str, description: "réponse à la demande, une phrase" } } : {}), tenues: { type: "array", minItems: 1, maxItems: 3, items: tenueSchema } } }
       });
-      ({ raw, options } = readOptions(again));
+      ({ raw, options } = readOptions(again)); out = again;
       if (!options.length && curLog) curLog.reply = JSON.stringify(again).slice(0, 400);
     } catch (e) { if (curLog) curLog.reply = "relance impossible : " + e.message; }
   }
   const asked = raw.reduce((a, t) => a + toList(t.pieces).length, 0), kept = options.reduce((a, o) => a + o.ids.length, 0);
   if (!options.length) { endLog(false, { err: "aucune pièce reconnue dans la réponse", looks: lookImgs.length, reply: (curLog && curLog.reply) || JSON.stringify(out).slice(0, 400) }); throw new AiError("format", "aucune pièce reconnue"); }
   endLog(true, { looks: lookImgs.length, result: options.length + " proposition" + (options.length > 1 ? "s" : ""), dropped: Math.max(0, asked - kept) });
-  return { options, ...options[0] };
+  return { options, answer: ask && typeof out.reponse === "string" ? out.reponse.trim().slice(0, 300) : "", ...options[0] };
 }
 
 // ---------------- reconnaissance par photo ----------------
